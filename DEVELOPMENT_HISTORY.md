@@ -320,3 +320,14 @@ of "Couldn't find".
 Outcome: a State picker (28 states, 8 union territories) at the top of "Where to?". Place search
 and the backup search stay inside the chosen state; the map moves there; the Bengaluru demo places
 appear only for Karnataka; the choice is saved on the phone and filled in from GPS if never chosen.
+
+## 13. New tagline (22:12)
+
+**#54 · 22:12** `[UI]`
+> before pushing it to GitHub, I want a change to be made. The watermark logo under logo is something like a safer tomorrow, safe, right? I want it to be better and safer. I want it to be better and safer, just better and safer. Or if you have any suggestions, then please suggest.
+
+**#55 · 22:12** `[UI]`: choosing option 3 of the taglines Claude suggested
+> 3
+
+Outcome: the tagline "Every ride. A safer tomorrow." became "Ride better. Ride safer." on the
+login screen and in the account menu.
