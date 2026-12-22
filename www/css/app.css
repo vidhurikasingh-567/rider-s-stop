@@ -791,3 +791,15 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 .ride-summary{ margin-bottom:12px; }
 .ride-summary[hidden]{ display:none; }
 .ride-summary .rs-title{ font-size:15px; }
+
+/* ============ state picker ============ */
+.state-picker{ position:relative; display:flex; align-items:center; gap:8px; margin:0 0 10px; padding:0 12px; min-height:42px;
+  border:1px solid var(--line); border-radius:12px; background:var(--paper); color:var(--ink); cursor:pointer; }
+.state-picker > svg.icon:first-child{ color:var(--accent); font-size:17px; flex:none; }
+.state-picker select{ flex:1; min-width:0; appearance:none; -webkit-appearance:none; border:none; background:transparent; color:inherit;
+  font:600 14.5px/1.2 inherit; font-family:inherit; padding:10px 0; cursor:pointer; outline:none; }
+.state-picker select option, .state-picker select optgroup{ color:#14152B; background:#fff; }
+.state-picker .chev{ color:var(--ink-soft); font-size:16px; flex:none; pointer-events:none; }
+.state-picker:focus-within{ outline:2px solid var(--accent); outline-offset:1px; }
+.state-hint{ margin:-4px 0 10px !important; }
+.state-hint[hidden]{ display:none; }

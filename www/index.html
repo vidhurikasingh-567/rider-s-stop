@@ -180,6 +180,14 @@
       <span class="hint-pill" id="plan-sub" hidden></span>
     </div>
 
+    <label class="state-picker" for="state-select">
+      <svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg>
+      <span class="sr-only">State</span>
+      <select id="state-select" onchange="setRiderState(this.value)"></select>
+      <svg class="icon chev" viewBox="0 0 24 24"><use href="#i-chev"/></svg>
+    </label>
+    <p class="explain-line state-hint" id="state-hint">✦ Choose your state so search finds the right place.</p>
+
     <form class="trip-box" onsubmit="return false">
       <div class="trip-line" aria-hidden="true"><span class="mp-dot mp-dot-from"></span><span class="trip-rail"></span><span class="mp-dot mp-dot-to sq"></span></div>
       <div class="trip-fields">

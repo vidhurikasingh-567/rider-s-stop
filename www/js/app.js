@@ -366,13 +366,91 @@
 
   const LOCATIONS = ['Whitefield Metro Station','HSR Layout, Sector 2','Indiranagar 100 Feet Road','Koramangala 5th Block','MG Road Metro Station','Electronic City Phase 1','Marathahalli Bridge','BTM Layout 2nd Stage','Jayanagar 4th Block','Sarjapur Road'];
 
+  // ---- state picker: place search stays inside the chosen state ----
+  // c = capital or main city [lat, lng]; b = rough bounding box [west, south, east, north]
+  const INDIA_STATES = [
+    { n:'Andhra Pradesh',    c:[16.506,80.648], b:[76.7,12.6,84.8,19.95] },
+    { n:'Arunachal Pradesh', c:[27.084,93.605], b:[91.5,26.6,97.45,29.5] },
+    { n:'Assam',             c:[26.144,91.736], b:[89.7,24.1,96.1,28.0] },
+    { n:'Bihar',             c:[25.594,85.137], b:[83.3,24.3,88.3,27.55] },
+    { n:'Chhattisgarh',      c:[21.251,81.629], b:[80.2,17.75,84.4,24.15] },
+    { n:'Goa',               c:[15.490,73.827], b:[73.65,14.85,74.35,15.82] },
+    { n:'Gujarat',           c:[23.022,72.571], b:[68.1,20.1,74.5,24.75] },
+    { n:'Haryana',           c:[28.459,77.026], b:[74.45,27.65,77.6,30.95] },
+    { n:'Himachal Pradesh',  c:[31.105,77.173], b:[75.55,30.35,79.0,33.25] },
+    { n:'Jharkhand',         c:[23.344,85.310], b:[83.3,21.95,87.95,25.35] },
+    { n:'Karnataka',         c:[12.9716,77.5946], b:[74.0,11.55,78.6,18.5] },
+    { n:'Kerala',            c:[9.931,76.267],  b:[74.85,8.15,77.45,12.8] },
+    { n:'Madhya Pradesh',    c:[23.259,77.413], b:[74.0,21.05,82.85,26.9] },
+    { n:'Maharashtra',       c:[19.076,72.878], b:[72.6,15.6,80.9,22.05] },
+    { n:'Manipur',           c:[24.817,93.937], b:[93.0,23.8,94.8,25.7] },
+    { n:'Meghalaya',         c:[25.578,91.893], b:[89.8,25.0,92.85,26.15] },
+    { n:'Mizoram',           c:[23.727,92.718], b:[92.25,21.9,93.45,24.55] },
+    { n:'Nagaland',          c:[25.675,94.110], b:[93.3,25.2,95.25,27.05] },
+    { n:'Odisha',            c:[20.296,85.825], b:[81.35,17.8,87.5,22.6], a:['orissa'] },
+    { n:'Punjab',            c:[30.901,75.857], b:[73.85,29.5,76.95,32.55] },
+    { n:'Rajasthan',         c:[26.912,75.787], b:[69.45,23.05,78.3,30.2] },
+    { n:'Sikkim',            c:[27.339,88.607], b:[88.0,27.05,88.95,28.15] },
+    { n:'Tamil Nadu',        c:[13.083,80.271], b:[76.2,8.05,80.4,13.6] },
+    { n:'Telangana',         c:[17.385,78.487], b:[77.2,15.8,81.35,19.95] },
+    { n:'Tripura',           c:[23.831,91.287], b:[91.1,22.9,92.35,24.55] },
+    { n:'Uttar Pradesh',     c:[26.847,80.946], b:[77.05,23.85,84.65,30.45] },
+    { n:'Uttarakhand',       c:[30.317,78.032], b:[77.55,28.7,81.05,31.5], a:['uttaranchal'] },
+    { n:'West Bengal',       c:[22.573,88.364], b:[85.8,21.5,89.9,27.25] },
+    { n:'Andaman and Nicobar Islands', ut:true, c:[11.623,92.726], b:[92.2,6.7,94.3,13.7], a:['andamanandnicobar'] },
+    { n:'Chandigarh',        ut:true, c:[30.733,76.779], b:[76.68,30.65,76.85,30.8] },
+    { n:'Dadra and Nagar Haveli and Daman and Diu', ut:true, c:[20.397,72.832], b:[70.85,20.0,73.25,20.8], a:['dadraandnagarhaveli','damananddiu'] },
+    { n:'Delhi',             ut:true, c:[28.6139,77.209], b:[76.83,28.4,77.35,28.89], a:['nationalcapitalterritoryofdelhi','newdelhi'] },
+    { n:'Jammu and Kashmir', ut:true, c:[34.084,74.797], b:[73.25,32.25,76.8,35.1] },
+    { n:'Ladakh',            ut:true, c:[34.152,77.577], b:[75.3,32.3,80.4,36.0] },
+    { n:'Lakshadweep',       ut:true, c:[10.567,72.642], b:[71.7,8.2,74.0,12.4] },
+    { n:'Puducherry',        ut:true, c:[11.934,79.830], b:[75.5,10.8,82.3,16.8], a:['pondicherry'] },
+  ];
+  const STATE_KEY = 'ridersStopState';
+  const normState = s => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z]/g, '');
+  function findState(name){
+    const k = normState(name);
+    return k ? INDIA_STATES.find(s => normState(s.n) === k || (s.a || []).includes(k)) || null : null;
+  }
+  let riderState = (findState(localStorage.getItem(STATE_KEY)) || findState('Karnataka')).n;
+  function currentState(){ return findState(riderState); }
+  // does a place's state (from a search result) belong to the chosen state? unknown → keep it
+  function inChosenState(placeState){ return !placeState || findState(placeState) === currentState(); }
+
+  function renderStatePicker(){
+    const sel = document.getElementById('state-select');
+    const opt = s => `<option value="${s.n}">${s.n}</option>`;
+    sel.innerHTML = `<optgroup label="States">${INDIA_STATES.filter(s => !s.ut).map(opt).join('')}</optgroup>`
+      + `<optgroup label="Union territories">${INDIA_STATES.filter(s => s.ut).map(opt).join('')}</optgroup>`;
+    sel.value = riderState;
+    document.getElementById('state-hint').hidden = !!localStorage.getItem(STATE_KEY);   // shown until you choose once
+  }
+  function setRiderState(name, auto){
+    const s = findState(name);
+    if (!s) return;
+    const changed = s.n !== riderState;
+    riderState = s.n;
+    try{ localStorage.setItem(STATE_KEY, s.n); }catch(e){}
+    renderStatePicker();
+    if (!changed) return;
+    // the demo's saved places are in Bengaluru: clear them when you pick another state
+    if (!auto){
+      ['from', 'to'].forEach(id => {
+        const el = document.getElementById(id);
+        if (s.n !== 'Karnataka' && LOCATIONS.includes(el.value.trim())) el.value = '';
+      });
+      updateMapLabels();
+    }
+    document.dispatchEvent(new CustomEvent('statechange', { detail: { state: s, auto: !!auto } }));
+  }
+
   function renderLocSuggest(inputId, suggestId){
     // live place search (js/maps.js) takes over when the map is running
     if (window.liveMaps && window.liveMaps.suggest(inputId, suggestId)) return;
     const input = document.getElementById(inputId);
     const el = document.getElementById(suggestId);
     const q = input.value.trim().toLowerCase();
-    const matches = LOCATIONS.filter(l => l.toLowerCase().includes(q));
+    const matches = riderState === 'Karnataka' ? LOCATIONS.filter(l => l.toLowerCase().includes(q)) : [];
     if (!matches.length){ el.classList.remove('show'); el.innerHTML = ''; return; }
     el.innerHTML = matches.map(l => `<button type="button" onclick="pickLocation('${inputId}','${suggestId}',this)">${l}</button>`).join('');
     el.classList.add('show');
@@ -1749,6 +1827,7 @@
   document.getElementById('from').addEventListener('input', updateMapLabels);
   document.getElementById('to').addEventListener('input', updateMapLabels);
   showStep(0);
+  renderStatePicker();
   syncGenderButtons();
   renderContactsUse();
 

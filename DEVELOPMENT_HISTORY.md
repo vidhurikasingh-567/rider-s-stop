@@ -308,3 +308,15 @@ Outcome: the free Photon search server had stopped responding. Place search now 
 saved points for the demo places, then OpenStreetMap's Nominatim; Photon gets 5 seconds and is
 skipped for 2 minutes after a failure; the message now says when search isn't responding instead
 of "Couldn't find".
+
+## 12. State picker for place search (22:01 to 22:02)
+
+**#52 · 22:01** `[Maps]` `[UI]`
+> inculcate select the state option then it would be easier to figure out
+
+**#53 · 22:02** `[Maps]`: approving the plan Claude proposed
+> yes, add the state picker
+
+Outcome: a State picker (28 states, 8 union territories) at the top of "Where to?". Place search
+and the backup search stay inside the chosen state; the map moves there; the Bengaluru demo places
+appear only for Karnataka; the choice is saved on the phone and filled in from GPS if never chosen.

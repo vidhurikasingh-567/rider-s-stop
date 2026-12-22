@@ -8,6 +8,7 @@
   // One list per screen. sel = what to point at (the first visible match is used).
   const TIPS = {
     plan: [
+      { sel:'.state-picker', title:'Your state', text:'Choose your state first. Search then only looks there, so a place name that exists in many cities finds the right one.' },
       { sel:'.trip-box', title:'Set your trip', text:'Type pickup and drop, or tap the map to place them.' },
       { sel:'#time-chip', title:'When are you riding?', text:'Ride now, or schedule today or tomorrow at any time. After 8 PM, safer roads rank first.' },
       { sel:'#return-switch', title:'Return trip', text:'Coming back later? Add the time, and Smart pick plans for the ride back too, judged on when you return.' },

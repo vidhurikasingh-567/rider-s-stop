@@ -68,7 +68,8 @@
 
     $('map-live-wrap').hidden = false;
     const dark = window.themeIsDark ? window.themeIsDark() : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const c = cfg.defaultCenter || { lat: 12.9716, lng: 77.5946 };
+    const st = chosenState();
+    const c = (st && st.n !== 'Karnataka') ? { lat: st.c[0], lng: st.c[1] } : (cfg.defaultCenter || { lat: 12.9716, lng: 77.5946 });
 
     try{
       S.map = new S.lib.Map({
@@ -145,10 +146,29 @@
     });
 
     document.addEventListener('routeselect', e => { styleRoutes(e.detail); showSummary(); });
+    document.addEventListener('statechange', e => onStateChange(e.detail));
     document.addEventListener('stepchange', e => onStep(e.detail));
     document.addEventListener('captainprogress', e => moveCaptain(e.detail));
     document.addEventListener('ridecheckpoint', e => moveRideTo(e.detail.at));
     document.addEventListener('themechange', e => setMapTheme(e.detail === 'dark'));
+  }
+
+  function onStateChange({ state, auto }){
+    if (auto) return;   // filled in from your GPS position: the map is already there
+    ['from', 'to'].forEach(which => {
+      if (!S[which].location) return;
+      S[which].location = null;
+      if (S.markers[which]){ S.markers[which].remove(); S.markers[which] = null; }
+      $(which).value = '';   // a point picked in the old state doesn't belong to the new one
+    });
+    S.routes = [];
+    styleRoutes(null);
+    $('route-summary').hidden = true;
+    S.map.easeTo({ center: [state.c[1], state.c[0]], zoom: 11, duration: 700 });
+    setTapTarget('from');
+    if ($('from').value.trim() && $('to').value.trim()) scheduleRoutes(0);
+    else setStatus('Search now looks in ' + state.n + '. Enter your pickup and drop, or tap the map.', 'info');
+    updateMapLabels();
   }
 
   function setTapTarget(which){
@@ -199,6 +219,16 @@
     return { main, sub };
   }
 
+  // the state chosen in the picker (app.js): its box limits searches, a little padded
+  function chosenState(){ return (typeof currentState === 'function' && currentState()) || null; }
+  function stateBbox(pad){
+    const s = chosenState();
+    if (!s) return REGION_BBOX;
+    const p = pad == null ? 0.2 : pad;
+    return [s.b[0] - p, s.b[1] - p, s.b[2] + p, s.b[3] + p].map(v => v.toFixed(2)).join(',');
+  }
+  function inState(f){ return typeof inChosenState !== 'function' || inChosenState(f.properties && f.properties.state); }
+
   function inRegion(f){
     return !REGION || String((f.properties && f.properties.countrycode) || '').toUpperCase() === REGION;
   }
@@ -213,7 +243,7 @@
     const near = S.gps.last || toLL(S.map.getCenter());
     const url = M.searchUrl.replace(/\/+$/, '') + '/api/?q=' + encodeURIComponent(q) + '&limit=' + (limit || 8) + '&lang=en'
       + (near ? '&lat=' + near.lat.toFixed(5) + '&lon=' + near.lng.toFixed(5) : '')
-      + (REGION_BBOX ? '&bbox=' + REGION_BBOX : '');
+      + (stateBbox() ? '&bbox=' + stateBbox() : '');
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), PHOTON_TIMEOUT_MS);
     const onOuterAbort = () => ctrl.abort();
@@ -222,7 +252,7 @@
       const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error('search ' + res.status);
       const data = await res.json();
-      return (data.features || []).filter(inRegion);
+      return (data.features || []).filter(f => inRegion(f) && inState(f));
     }catch(e){
       if (signal && signal.aborted) throw e;           // the rider typed more: not a failure
       photonDownUntil = Date.now() + PHOTON_RETRY_MS;
@@ -236,14 +266,17 @@
   // Backup: OpenStreetMap's own search (Nominatim). Its rules allow one-off lookups but not
   // search-as-you-type, so it's used only to resolve a typed place when routes are needed.
   async function nominatimSearch(q){
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=' + encodeURIComponent(q)
-      + (REGION ? '&countrycodes=' + REGION.toLowerCase() : '');
+    const box = stateBbox();
+    const v = box ? box.split(',') : null;   // Nominatim wants left,top,right,bottom
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&accept-language=en&q=' + encodeURIComponent(q)
+      + (REGION ? '&countrycodes=' + REGION.toLowerCase() : '')
+      + (v ? '&bounded=1&viewbox=' + [v[0], v[3], v[2], v[1]].join(',') : '');
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 8000);
     try{
       const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error('nominatim ' + res.status);
-      const r = (await res.json())[0];
+      const r = (await res.json()).find(x => typeof inChosenState !== 'function' || inChosenState(x.address && x.address.state));
       return r ? { lat: Number(r.lat), lng: Number(r.lon) } : null;
     }catch(e){ throw new Error('search unavailable'); }
     finally{ clearTimeout(timer); }
@@ -263,7 +296,11 @@
     'jayanagar 4th block':       { lat:12.9293, lng:77.5826 },
     'sarjapur road':             { lat:12.9105, lng:77.6852 },
   };
-  function knownPlace(text){ return KNOWN_PLACES[String(text).trim().toLowerCase()] || null; }
+  function knownPlace(text){
+    const s = chosenState();
+    if (s && s.n !== 'Karnataka') return null;   // the saved places are all in Bengaluru
+    return KNOWN_PLACES[String(text).trim().toLowerCase()] || null;
+  }
   // Called by app.js renderLocSuggest() while the live map is running.
   function suggest(inputId, suggestId){
     const input = $(inputId), box = $(suggestId);
@@ -314,6 +351,7 @@
           const f = ((await res.json()).features || [])[0];
           if (!f) return null;
           const p = f.properties || {};
+          S.lastState = p.state || null;
           const first = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
           return uniq([first, p.locality || p.district, p.city || p.county]).join(', ') || null;
         }
@@ -325,6 +363,7 @@
       if (!res.ok) return null;
       const r = await res.json();
       const a = r.address || {};
+      S.lastState = a.state || null;
       const first = r.name || [a.house_number, a.road].filter(Boolean).join(' ');
       return uniq([first, a.suburb || a.neighbourhood || a.city_district, a.city || a.town || a.county]).join(', ') || null;
     }catch(e){ return null; }
@@ -333,7 +372,8 @@
   function offlineSuggest(inputId, suggestId, q){
     const box = $(suggestId);
     const ql = q.toLowerCase();
-    const names = (typeof LOCATIONS !== 'undefined' ? LOCATIONS : Object.keys(KNOWN_PLACES)).filter(n => n.toLowerCase().includes(ql));
+    const inKarnataka = !chosenState() || chosenState().n === 'Karnataka';
+    const names = inKarnataka ? (typeof LOCATIONS !== 'undefined' ? LOCATIONS : Object.keys(KNOWN_PLACES)).filter(n => n.toLowerCase().includes(ql)) : [];
     if (!names.length || document.activeElement !== $(inputId)){ box.classList.remove('show'); box.innerHTML = ''; return; }
     box.innerHTML = '<div class="loc-note">Place search is slow right now · showing saved places</div>'
       + names.map(n => `<button type="button"><span class="loc-main">${esc(n)}</span></button>`).join('');
@@ -376,8 +416,10 @@
   async function pinAt(which, ll, fromTap){
     setPoint(which, ll, 'Pinned location');
     if (fromTap && which === 'from') setTapTarget('to');
+    S.lastState = null;
     const addr = await addressFor(ll);
     if (addr && S[which].location === ll){ $(which).value = addr; updateMapLabels(); }
+    if (S.lastState && typeof setRiderState === 'function' && !localStorage.getItem('ridersStopState')) setRiderState(S.lastState, true);
   }
 
   function placeMarker(which, ll){
