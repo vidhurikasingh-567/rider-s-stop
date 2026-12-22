@@ -692,3 +692,84 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 /* the Safety button never rides up into the top bar */
 .safety-fab{ bottom:min(calc(var(--sheet-h, 45vh) + 52px), calc(100% - var(--sa-top) - 140px)); }
 @media (min-width:760px){ .safety-fab{ bottom:24px; } }
+
+/* ============ gender, setup step, emergency contacts ============ */
+.gender-seg button{ min-height:38px; font-size:13.5px; }
+.login-card.setup-mode > h2, .login-card.setup-mode > p.sub,
+.login-card.setup-mode #login-step-1, .login-card.setup-mode #login-step-2{ display:none !important; }
+.login-setup{ text-align:left; }
+.login-setup[hidden]{ display:none; }
+.login-setup h2{ text-align:center; }
+.login-setup p.sub{ text-align:center; }
+.contacts-editor{ display:flex; flex-direction:column; gap:8px; margin-bottom:10px; }
+.contact-row{ display:flex; gap:6px; align-items:center; }
+.contact-row input{ min-width:0; font:inherit; font-size:14px; padding:10px; border-radius:10px; border:1px solid var(--line); background:var(--paper); color:var(--ink); }
+.contact-row .c-name{ flex:1 1 40%; }
+.contact-row .c-phone{ flex:1 1 55%; font-family:'IBM Plex Mono'; }
+.contact-row .c-remove{ flex:none; width:34px; height:34px; border-radius:10px; border:none; background:var(--paper); color:var(--ink-soft); font-size:18px; cursor:pointer; }
+.add-contact{ align-self:flex-start; border:none; background:none; color:var(--accent); font:600 13.5px/1.2 inherit; font-family:inherit; padding:4px 0; cursor:pointer; }
+.link-plain{ display:block; width:100%; margin-top:8px; border:none; background:none; color:var(--ink-soft); font:600 14px/1.2 inherit; font-family:inherit; padding:10px; cursor:pointer; }
+.drawer-group .contacts-editor{ margin-top:6px; }
+.drawer-saved{ font-size:12.5px; color:var(--good); font-weight:600; margin-top:4px; }
+.drawer-saved[hidden]{ display:none; }
+.contact-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.contact-chips .chip{ margin-top:6px; }
+.chip.add{ border:1px dashed var(--accent); color:var(--accent); background:none; cursor:pointer; font-family:inherit; }
+.toolkit-row.highlight{ box-shadow:inset 0 0 0 2px var(--lime); }
+
+/* ============ ✦ explanations for first-time riders ============ */
+.explain{ display:flex; gap:10px; align-items:flex-start; background:var(--lime-soft); border-radius:12px; padding:10px 12px; margin-top:10px; font-size:12.5px; color:var(--ink); }
+.explain[hidden]{ display:none; }
+.explain > svg.icon{ flex:none; color:var(--lime-ink); font-size:15px; margin-top:1px; }
+.explain > div > strong{ display:block; font-size:13px; margin-bottom:2px; }
+.explain p{ margin:2px 0 0; line-height:1.4; }
+.explain p:empty{ display:none; }
+.women-hint{ display:block; margin-top:8px; }
+.women-hint[hidden]{ display:none; }
+.explain-line, .tk-why{ font-size:12.5px !important; color:var(--ink-soft); line-height:1.4; margin:10px 0 0 !important; }
+.tk-why{ margin-top:6px !important; }
+
+/* checkpoint amounts: "If the ride ends here" */
+.step-node .fare-lbl{ display:block; font-family:'Public Sans', system-ui, sans-serif; font-size:10px; font-weight:500; color:var(--ink-soft); line-height:1.2; }
+.step-node .fare{ color:var(--ink); font-weight:600; }
+.step-node .fare.covered{ color:var(--good); }
+.step-node .fare.covered .fare-lbl{ color:var(--good); }
+
+/* women-only: ride types without women drivers */
+.vehicle-card.unavailable{ opacity:.5; cursor:default; filter:grayscale(1); }
+.vehicle-card.unavailable .v-note{ color:var(--ink-soft); font-style:italic; }
+.dc-card.quiet{ opacity:.75; border-style:dashed; }
+
+/* ============ cancel ride ============ */
+.wizard-nav:has(.cancel-ride-btn){ display:flex; gap:10px; }
+.wizard-nav:has(.cancel-ride-btn) .wnav-next{ flex:1.4; }
+.cancel-ride-btn{
+  flex:1; min-height:52px; border-radius:14px; cursor:pointer; font:700 15px/1.1 inherit; font-family:inherit;
+  border:1.5px solid var(--warn); background:transparent; color:var(--warn);
+}
+.cancel-ride-btn.secondary{ border-color:var(--line); color:var(--ink); }
+.wnav-next.danger{ background:var(--warn); color:#fff; }
+.cancel-sheet{ z-index:63; }
+#cancel-scrim{ z-index:62; }
+.cancel-sub{ font-size:13px; color:var(--ink-soft); margin:2px 0 10px; }
+.reason-list{ display:flex; flex-direction:column; gap:6px; }
+.reason{ display:flex; align-items:center; gap:10px; padding:11px 12px; border-radius:12px; background:var(--paper); cursor:pointer; font-size:14px; }
+.reason input{ accent-color:var(--accent); width:18px; height:18px; margin:0; flex:none; }
+.reason:has(input:checked){ background:var(--accent-soft); box-shadow:inset 0 0 0 1.5px var(--accent); }
+.cancel-other{ width:100%; min-height:70px; margin-top:8px; font:inherit; font-size:14px; padding:10px; border-radius:12px; border:1px solid var(--line); background:var(--paper); color:var(--ink); resize:vertical; }
+.cancel-other[hidden]{ display:none; }
+.fee-note{ margin-top:10px; font-size:13px; padding:10px 12px; border-radius:12px; line-height:1.4; }
+.fee-note.free{ background:var(--good-soft); color:var(--good); }
+.fee-note.fee{ background:var(--warn-soft); color:var(--warn); }
+.cancel-actions{ display:flex; gap:10px; margin-top:14px; }
+.cancel-actions .wnav-next{ flex:1.4; }
+.cancel-summary{ display:flex; flex-direction:column; gap:8px; background:var(--paper); border-radius:14px; padding:12px 14px; }
+.cancel-summary div{ display:flex; justify-content:space-between; gap:12px; font-size:14px; }
+.cancel-summary span{ color:var(--ink-soft); }
+.cancel-summary b{ text-align:right; }
+.cancel-summary b.good{ color:var(--good); }
+.cancel-summary b.warn{ color:var(--warn); }
+.report-box{ margin-top:12px; padding:12px 14px; border-radius:14px; background:var(--warn-soft); }
+.report-box[hidden]{ display:none; }
+.report-box p{ margin:0 0 10px; font-size:13px; color:var(--ink); }
+.report-box .sim-btn{ background:var(--warn); color:#fff; }

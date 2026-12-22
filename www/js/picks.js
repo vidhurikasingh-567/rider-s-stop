@@ -35,7 +35,8 @@ function scoreRoute(r, fastestEta, night){
   const nReviews = (st.reviews || []).length;
   const reports = tags.length + nReviews + (r.light != null ? 1 : 0);
 
-  const safetyWeight = night ? 1 : 0.5;     // safety counts double after dark
+  // safety counts double after dark, and a bit more for women riding at night
+  const safetyWeight = night ? (riderGender() === 'woman' ? 1.3 : 1) : 0.5;
   let score = 50;
   const reasons = [], warnings = [];
 
@@ -77,7 +78,11 @@ function routePick(){
     return { id:best.id, score:best.score, lowData:false,   // the reasons already say so
              reasons:['fastest option', 'no rider reports yet for these roads'], warnings:[] };
   }
-  return Object.assign({ lowData: best.reports < 2 }, best);
+  const out = Object.assign({ lowData: best.reports < 2 }, best);
+  if (night && riderGender() === 'woman'){
+    out.reasons = ['well-lit, busy roads ranked first for you'].concat(out.reasons);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- captains
@@ -89,8 +94,8 @@ function scoreDriver(d){
 
   // (rating and ride count are already on the card, so reasons add what isn't)
   if (d.verified !== false){ score += 8; reasons.push('photo & plate verified'); }
-  if (d.rides >= 150) reasons.push('most experienced');
   else warnings.push('not verified');
+  if (d.rides >= 150) reasons.push('most experienced');
   if (d.flag){ score -= 25; warnings.push(d.flag); }
   if (avg != null){
     score += (avg - 4) * 4;
@@ -103,8 +108,9 @@ function scoreDriver(d){
 
 // Best captain among those offered for this ride (offer slots + nearby).
 function driverPick(){
-  // drivers with complaints / no verification are never suggested or auto-assigned
-  const all = activeDrivers().concat(activeNearby().filter(d => !d.flag && d.verified !== false));
+  // drivers with complaints / no verification / reported by you are never suggested or auto-assigned
+  const all = activeDrivers().filter(d => !isReported(d))
+    .concat(activeNearby().filter(d => !d.flag && d.verified !== false && !isReported(d)));
   if (!all.length) return null;
   const best = all.map(scoreDriver).sort((a, b) => b.score - a.score)[0];
   best.slot = activeDrivers().findIndex(d => d.id === best.id);   // -1 = a nearby driver
@@ -117,7 +123,8 @@ function driverPick(){
 function vehiclePick(){
   const night = pickIsNight();
   const ret = returnInfo();                       // app.js: { on, night, label }
-  const id = night ? (ret.on ? 'cab' : 'auto') : 'bike';
+  let id = night ? (ret.on ? 'cab' : 'auto') : 'bike';
+  if (womenOnly && !WOMEN_VEHICLES.includes(id)) id = night ? 'cab' : 'auto';   // only ride types with women drivers
   const km = tripKm();
   const fare = fareFor(id, km);
   const reasons = [], warnings = [];
@@ -135,6 +142,7 @@ function vehiclePick(){
   // a daytime ride out with a late ride back: say what the way back needs
   if (!night && ret.on && ret.night) warnings.push('for your ' + ret.label + ' ride back, Smart pick will suggest a cab');
   if (womenOnly) reasons.push('woman driver');
+  else if (riderGender() === 'woman' && WOMEN_VEHICLES.includes(id)) reasons.push('women drivers available');
   return { id, reasons, warnings };
 }
 

@@ -222,7 +222,7 @@ in the checkpoint row and along the route on the live map.
 
 Outcome: the web version was published with Firebase Hosting.
 
-## 8. Version control (17:03 to 17:10)
+## 8. Version control (17:03 to 17:20)
 
 **#40 · 17:03** `[Git]`
 > git --version
@@ -258,3 +258,21 @@ Outcome: the web version was published with Firebase Hosting.
 
 During this step, the Git author was set, for this project only, to a name with a placeholder
 email, so that a personal email address doesn't appear in the history.
+
+**#43 · 17:20** `[Git]`
+> Approved. Please stage all the project files, including DEVELOPMENT_HISTORY.md, and create the first Git commit with the message "Initial project setup". Do not push anything to GitHub yet.
+
+Outcome: first commit "Initial project setup" (not pushed).
+
+## 9. Cancel ride, gender, emergency contacts, checkpoint amounts (19:50 to 19:52)
+
+**#44 · 19:50** `[Feature]` `[UI]`
+> Okay, before moving to GitHub repo, there are few changes in the app which are need to be performed. The first one is that inculcate the cancel ride option. for the user. And this option should be available while the captain is arriving at the location. And that uh, option, when I click upon that option cancel, right, there should appear multiple reasons, which could be the possible reasons by why a user is canceling the ride. like which is the generic case of all the traveling apps. Okay, so next change which is to be made is after I click on the option women drivers, I want women drivers to be available for few vehicles to look like a general case, like a women can ride a auto rickshaw, bike, and maybe e-rickshaw, and maybe cab. So limit the options to when I click upon the women ride. And in the login page, also ask for the gender, and the AI which is suggesting the best mode of transport, best route and all will suggest accordingly according to the gender. Like there must be 3 options: women, men, and rather not say types, and this you adjust according to yourself which suits you the best or which is the best for this app. Like if I opt for women, the suggestion subtitles must show the suggestions accordingly. The other change which is to be made is alert contacts. While logging in, ask the user to enter 1 to 2 contacts or multiple contacts. It is as per them, which they want to inculcate in the safety toolkit which we are providing, and the safety toolkit must include the name according to the user. And when this ride is going on, I want an AI to explain what the main function of these checkpoints are. And one thing which I don't like about that checkpoints part is rupees 35 paid. No, it is the net amount to be paid if the ride is getting cancelled in between due to any nuisance created by the driver. So need not pay the whole amount. If the rickshaw gets broke down in between the ride, then this is the net amount to be paid. This is the main function of that, because sometimes the drivers drop the riders in between the rides and cancel the rides. So to stop this from happening, it is the main function. So let AI explain all of the best features of that page and safety toolkit features too. Like the suggestion features must be present, because if a person is using this app for the first time, they should be very comfortable while using it. This has to be user friendly.
+
+**#45 · 19:52** `[Feature]`: approving the plan Claude proposed
+> yes all 3 as per ur suggestions
+
+Outcome: cancel ride with reasons and a fee rule; ride types limited when Women drivers is on;
+gender at login (Woman / Man / Prefer not to say) shaping suggestions; emergency contacts saved on
+the phone only and named in the Safety toolkit; checkpoint amounts shown as "If the ride ends here";
+written ✦ explanations across the ride screens.

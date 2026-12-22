@@ -82,6 +82,16 @@
         <input type="tel" id="login-phone" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number">
         <div class="login-hint" id="phone-error" style="display:none; color:var(--warn)">Enter a valid 10-digit phone number.</div>
       </div>
+      <div class="login-field">
+        <label id="gender-label">You are</label>
+        <div class="seg gender-seg" role="group" aria-labelledby="gender-label">
+          <button type="button" data-gender="woman" onclick="pickGender('woman')">Woman</button>
+          <button type="button" data-gender="man" onclick="pickGender('man')">Man</button>
+          <button type="button" data-gender="none" onclick="pickGender('none')">Prefer not to say</button>
+        </div>
+        <div class="login-hint">Helps Smart pick tailor safety suggestions. Every ride type stays open to everyone.</div>
+        <div class="login-hint" id="gender-error" style="display:none; color:var(--warn)">Choose one option.</div>
+      </div>
       <button type="button" class="login-btn" id="send-otp-btn" onclick="sendOtp()">Send OTP</button>
       <div id="recaptcha-box"></div>
     </div>
@@ -94,6 +104,25 @@
         <div class="login-hint" id="otp-error" style="display:none; color:var(--warn)">Incorrect OTP — enter 1234 to continue.</div>
       </div>
       <button type="button" class="login-btn" id="verify-otp-btn" onclick="verifyLogin()">Verify &amp; continue</button>
+    </div>
+
+    <!-- step 3 (first sign-in on this phone): safety setup -->
+    <div id="login-step-3" class="login-setup" hidden>
+      <h2>Who should we alert on your rides?</h2>
+      <p class="sub">They get a message at each checkpoint, and when you press Silent SOS. Saved on this phone only.</p>
+      <div class="login-field" id="setup-gender-field" hidden>
+        <label>You are</label>
+        <div class="seg gender-seg" role="group" aria-label="You are">
+          <button type="button" data-gender="woman" onclick="pickGender('woman')">Woman</button>
+          <button type="button" data-gender="man" onclick="pickGender('man')">Man</button>
+          <button type="button" data-gender="none" onclick="pickGender('none')">Prefer not to say</button>
+        </div>
+      </div>
+      <div class="contacts-editor" id="setup-contacts"></div>
+      <div class="login-hint" id="setup-error" style="display:none; color:var(--warn)"></div>
+      <button type="button" class="login-btn" onclick="finishSetup(false)">Continue</button>
+      <button type="button" class="link-plain" onclick="finishSetup(true)">Skip for now</button>
+      <div class="login-hint">You can add or change contacts later from your account.</div>
     </div>
 
     <div class="login-privacy">
@@ -230,12 +259,13 @@
       <button type="button" class="back-btn" onclick="goBack()" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
       <h2>Choose a ride</h2>
     </div>
-    <div class="chip-row women-row">
+    <div class="chip-row women-row" id="women-row">
       <label class="chip-toggle women-chip">
         <input type="checkbox" id="women-toggle" onchange="setWomenOnly(this.checked)">
         <svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg>Women drivers
       </label>
     </div>
+    <div class="explain women-hint" id="women-hint" hidden></div>
     <div class="vehicle-list" id="vehicle-list"></div>
     <div class="wizard-nav">
       <button type="button" class="wnav-next" onclick="goNext()">See routes</button>
@@ -307,8 +337,10 @@
     </div>
 
     <button type="button" class="link-btn skip-wait" id="skip-wait" onclick="finishArrival()">Skip wait (demo)</button>
+    <p class="explain-line">✦ Cancelling is free until the captain reaches you. After that it's ₹20, unless the captain caused the problem.</p>
 
     <div class="wizard-nav">
+      <button type="button" class="cancel-ride-btn" id="cancel-ride-arriving" onclick="openCancel()">Cancel ride</button>
       <button type="button" class="wnav-next" id="next-arriving" onclick="goNext()" disabled>Verify captain</button>
     </div>
   </section>
@@ -341,8 +373,10 @@
       <button class="sim-btn" id="sim-btn" type="button" onclick="simulateArrival()">Start verification</button>
       <span class="ride-status" id="ride-status"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg>All checks passed</span>
     </div>
+    <p class="explain-line">✦ Face, OTP and plate must all match before you get in. If something doesn't match, don't get in: cancel, and choose "I don't feel safe". That's free.</p>
 
     <div class="wizard-nav">
+      <button type="button" class="cancel-ride-btn" onclick="openCancel()">Cancel ride</button>
       <button type="button" class="wnav-next" id="next-pickup" onclick="startRide()" disabled>Start ride</button>
     </div>
   </section>
@@ -364,10 +398,22 @@
       <span class="ride-pointer" id="ride-pointer" hidden aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-car"/></svg></span>
       <div class="stepper" id="stepper"></div>
     </div>
+    <div class="explain" id="cp-explain">
+      <svg class="icon" viewBox="0 0 24 24"><use href="#i-spark"/></svg>
+      <div>
+        <strong>How checkpoints protect you</strong>
+        <p>The amount under each checkpoint is what you pay if the ride ends there. If the captain stops the ride or the vehicle breaks down mid-way, you pay only up to the last checkpoint you reached, not the full fare. This stops riders being dropped half-way.</p>
+        <p id="cp-explain-alerts"></p>
+      </div>
+    </div>
+    <div class="explain" id="safety-explain">
+      <svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg>
+      <div><p>The red <strong>Safety</strong> button on the map is always one tap away during the ride: silent SOS, check-in alerts and companion match.</p></div>
+    </div>
 
     <div class="road-tags" id="road-tags">
       <div class="lbl-row"><span>How's this road?</span></div>
-      <p class="road-sub">Tag what you see. It helps the next rider choose a route.</p>
+      <p class="road-sub">✦ Tag what you see, like lighting, crowds or detours. Your tags show on this route for the next rider choosing a way home.</p>
       <div class="tag-row" id="road-tag-row"></div>
       <div class="tag-add">
         <input type="text" id="road-tag-input" placeholder="Add your own tag" maxlength="40">
@@ -398,7 +444,40 @@
       <button type="button" class="wnav-next" id="restart-btn" onclick="restartDemo()" style="display:none">Plan another trip</button>
     </div>
   </section>
+
+  <!-- Ride cancelled -->
+  <section id="cancelled" class="panel" style="display:none">
+    <div class="panel-head">
+      <h2>Ride cancelled</h2>
+    </div>
+    <div class="cancel-summary" id="cancel-summary"></div>
+    <div class="report-box" id="report-box" hidden>
+      <p>You said you didn't feel safe. Reporting helps us check this captain and keeps them out of your suggestions.</p>
+      <button type="button" class="sim-btn" id="report-btn" onclick="reportCaptain()">Report this captain</button>
+    </div>
+    <div class="wizard-nav">
+      <button type="button" class="cancel-ride-btn secondary" onclick="restartDemo()">Plan a new trip</button>
+      <button type="button" class="wnav-next" onclick="rebookDriver()">Book another driver</button>
+    </div>
+  </section>
 </main>
+
+<!-- ============ cancel ride: reasons ============ -->
+<div class="drawer-scrim" id="cancel-scrim" onclick="closeCancel()" hidden></div>
+<section class="safety-sheet cancel-sheet" id="cancel-sheet" aria-label="Cancel ride" hidden>
+  <div class="panel-head">
+    <h2>Why are you cancelling?</h2>
+    <button type="button" class="back-btn" onclick="closeCancel()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+  </div>
+  <p class="cancel-sub">Your answer helps us improve captains and routes.</p>
+  <div class="reason-list" id="reason-list" role="radiogroup" aria-label="Reason"></div>
+  <textarea id="cancel-other" class="cancel-other" placeholder="Tell us what happened" maxlength="300" hidden></textarea>
+  <div class="fee-note" id="fee-note"></div>
+  <div class="cancel-actions">
+    <button type="button" class="cancel-ride-btn secondary" onclick="closeCancel()">Keep my ride</button>
+    <button type="button" class="wnav-next danger" id="confirm-cancel" onclick="confirmCancel()" disabled>Confirm cancel</button>
+  </div>
+</section>
 
 <!-- ============ safety toolkit: one tap away during the ride ============ -->
 <button type="button" class="safety-fab" id="safety-fab" onclick="openSafety()" hidden aria-label="Safety toolkit">
@@ -423,7 +502,8 @@
         <button class="sos-btn" id="sos-btn" type="button">
           <span class="dot"></span><span id="sos-label">Send silent text alert</span>
         </button>
-        <div class="sos-sub">Goes to control room → police / women's helpline. Location shared only on press.</div>
+        <div class="sos-sub" id="sos-sub">Goes to control room → police / women's helpline. Location shared only on press.</div>
+        <p class="tk-why">✦ Use it if anything feels wrong. It sends your live location without making a sound, so nobody nearby knows.</p>
       </div>
     </div>
 
@@ -431,10 +511,11 @@
       <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-contact"/></svg></div>
       <div class="body">
         <div class="row-top">
-          <h4>Alert a contact at check-ins</h4>
+          <h4>Alert contacts at check-ins</h4>
           <label class="switch"><input type="checkbox" id="checkin-toggle" checked><span class="track"></span></label>
         </div>
-        <span class="chip" id="checkin-chip">Amma</span>
+        <div class="contact-chips" id="checkin-chips"></div>
+        <p class="tk-why">✦ Each time you check in at a checkpoint, they get a message with where you are, so someone always knows your ride is on track.</p>
       </div>
     </div>
 
@@ -446,6 +527,7 @@
           <label class="switch"><input type="checkbox" id="companion-toggle"><span class="track"></span></label>
         </div>
         <p id="companion-text">Ride with verified riders going your way</p>
+        <p class="tk-why">✦ Turn it on to be matched with verified riders heading the same way, so you're not riding alone late at night.</p>
       </div>
     </div>
   </div>
@@ -469,6 +551,23 @@
       <button type="button" data-theme-choice="light" onclick="setTheme('light')">Light</button>
       <button type="button" data-theme-choice="dark" onclick="setTheme('dark')">Dark</button>
     </div>
+  </div>
+
+  <div class="drawer-group">
+    <div class="drawer-label">You are</div>
+    <div class="seg gender-seg" role="group" aria-label="You are">
+      <button type="button" data-gender="woman" onclick="pickGender('woman', true)">Woman</button>
+      <button type="button" data-gender="man" onclick="pickGender('man', true)">Man</button>
+      <button type="button" data-gender="none" onclick="pickGender('none', true)">Prefer not to say</button>
+    </div>
+  </div>
+
+  <div class="drawer-group">
+    <div class="drawer-label">Emergency contacts</div>
+    <div class="contacts-editor" id="drawer-contacts"></div>
+    <div class="login-hint" id="drawer-contacts-error" style="display:none; color:var(--warn)"></div>
+    <button type="button" class="drawer-link" onclick="saveDrawerContacts()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-contact"/></svg>Save contacts</button>
+    <div class="drawer-saved" id="drawer-contacts-saved" hidden>Saved ✓</div>
   </div>
 
   <div class="drawer-group">

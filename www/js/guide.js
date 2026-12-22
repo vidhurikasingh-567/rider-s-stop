@@ -11,12 +11,12 @@
       { sel:'.trip-box', title:'Set your trip', text:'Type pickup and drop, or tap the map to place them.' },
       { sel:'#time-chip', title:'When are you riding?', text:'Ride now, or schedule today or tomorrow at any time. After 8 PM, safer roads rank first.' },
       { sel:'#return-switch', title:'Return trip', text:'Coming back later? Add the time, and Smart pick plans for the ride back too, judged on when you return.' },
-      { sel:'#account-btn', title:'Your account', text:'Theme, these tips and log out are here.' },
+      { sel:'#account-btn', title:'Your account', text:'Your emergency contacts, gender, theme, these tips and log out are here.' },
       { sel:'#plan .wnav-next', title:'Next: choose a ride', text:'You can always go back and change things.' },
     ],
     vehicle: [
       { sel:'.vehicle-card:has(.smart)', title:'Smart pick', text:'Suggested from the time, trip length and fare. The ✦ line says why. Pick any ride you like.' },
-      { sel:'.women-chip', title:'Women drivers', text:'Show only women drivers. The wait can be a few minutes longer.' },
+      { sel:'.women-chip', title:'Women drivers', text:'Show only women drivers. They drive Bike, E-rickshaw, Auto and Cab Mini; other rides are greyed out. The wait can be a few minutes longer.' },
     ],
     compare: [
       { sel:'.route-card:has(.smart)', title:'Routes ranked by riders', text:'Lighting, crowds, rider tags and reviews are weighed against time. With few reports, it says so.' },
@@ -33,6 +33,7 @@
       { sel:'#arrive-status', title:'Your captain is on the way', text:'Watch the countdown here and the car on the map.' },
       { sel:'#arrive-plate', title:'Check the plate', text:'Match this number plate before you get in.' },
       { sel:'#ride-otp', title:'Your ride OTP', text:'Share it only after the plate matches.' },
+      { sel:'#cancel-ride-arriving', title:'Cancel if you need to', text:'Free until the captain reaches you. After that ₹20, unless the captain caused the problem.' },
     ],
     pickup: [
       { sel:'.verify-checks', title:'Check before you get in', text:'Face, OTP and number plate must all match.' },
@@ -40,12 +41,13 @@
     ],
     ride: [
       { sel:'#safety-fab', title:'Safety toolkit', text:'Always one tap away during the ride: silent SOS, check-in alerts and companion match.' },
-      { sel:'.stepper-wrap', title:'Checkpoints', text:'Tap a checkpoint to see it on the map; the car moves there. Check in tells your contact.' },
+      { sel:'.stepper-wrap', title:'Checkpoints', text:'Tap a checkpoint to see it on the map; the car moves there. Check in tells your emergency contacts.' },
+      { sel:'#cp-explain', title:'What the amounts mean', text:'Each amount is what you pay if the ride ends there. If the captain stops or the vehicle breaks down, you pay only up to the last checkpoint reached.' },
       { sel:'#road-tags', title:'How’s this road?', text:'Tag what you see as you ride. It helps the next rider pick a route.' },
     ],
     safety: [
       { sel:'#sos-btn', title:'Silent SOS', text:'Sends a silent text or video alert. Location is shared only when you press it.' },
-      { sel:'#checkin-toggle', title:'Check-in alerts', text:'Your contact is told at each checkpoint.' },
+      { sel:'#checkin-toggle', title:'Check-in alerts', text:'The contacts you added are told at each checkpoint. Change them from your account.' },
       { sel:'#companion-toggle', title:'Companion match', text:'Ride along with verified riders going your way.' },
     ],
     rate: [

@@ -235,12 +235,22 @@
     const km = tripKm();
 
     document.getElementById('vehicle-list').innerHTML = VEHICLES.map(v => {
-      const checked = v.id === selectedVehicle;
-      const recommended = v.id === recommendedId;
+      const off = !vehicleOffered(v.id);
+      const checked = v.id === selectedVehicle && !off;
+      const recommended = v.id === recommendedId && !off;
       const eta = v.eta + (womenOnly ? WOMEN_EXTRA_WAIT : 0);
       const cautions = [];
       if (v.twoWheeler && isNight) cautions.push('Less visible at night');
       if (v.maxKm && km > v.maxKm) cautions.push('Best for trips under ' + v.maxKm + ' km');
+      if (off) return `
+      <div class="vehicle-card unavailable" role="radio" aria-checked="false" aria-disabled="true">
+        <div class="v-icon"><svg class="icon" viewBox="0 0 24 24"><use href="#${v.icon}"/></svg></div>
+        <div class="v-main">
+          <div class="v-name-row"><span class="v-name">${v.name}</span></div>
+          <div class="v-note">No women drivers for this ride type</div>
+        </div>
+        <div class="v-fare"><div class="num mono">₹${fareFor(v.id, km)}</div><div class="lbl">est.</div></div>
+      </div>`;
       return `
       <div class="vehicle-card" role="radio" tabindex="0" aria-checked="${checked}" onclick="selectVehicle('${v.id}')"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectVehicle('${v.id}')}">
@@ -261,9 +271,21 @@
       </div>`;
     }).join('');
     document.getElementById('women-toggle').checked = womenOnly;
+    // ✦ suggestion for women riders (never switched on for them)
+    const hint = document.getElementById('women-hint');
+    const suggest = riderGender() === 'woman' && !womenOnly;
+    hint.hidden = !(suggest || womenOnly);
+    hint.textContent = womenOnly
+      ? '✦ Women drivers drive Bike, E-rickshaw, Auto and Cab Mini. Pickup can take about ' + WOMEN_EXTRA_WAIT + ' min longer.'
+      : '✦ Prefer a woman driver? Turn on Women drivers above. It\'s your choice.';
   }
 
+  // Women drivers are only on these ride types (demo fleet).
+  const WOMEN_VEHICLES = ['bike','erickshaw','auto','cab'];
+  function vehicleOffered(id){ return !womenOnly || WOMEN_VEHICLES.includes(id); }
+
   function selectVehicle(id){
+    if (!vehicleOffered(id)) return;
     const changed = id !== selectedVehicle;
     selectedVehicle = id;
     if (changed) resetDriverChoice();   // drivers are offered per vehicle type
@@ -274,12 +296,15 @@
   function setWomenOnly(on){
     womenOnly = !!on;
     resetDriverChoice();
-    renderVehicles();
+    // the chosen ride may have no women drivers: move to the best one that does
+    if (!vehicleOffered(selectedVehicle)) selectedVehicle = vehiclePick().id;
+    renderVehicles(); renderRoutes(); renderStepper();
   }
 
-  const WIZARD_STEPS = ['plan','vehicle','compare','drivers','arriving','pickup','ride','rate'];
+  // 'cancelled' sits outside the normal order: only a cancel reaches it
+  const WIZARD_STEPS = ['plan','vehicle','compare','drivers','arriving','pickup','ride','rate','cancelled'];
   // once the captain is at your door there's no going back through the steps
-  const NO_BACK_STEPS = ['pickup','ride','rate'];
+  const NO_BACK_STEPS = ['pickup','ride','rate','cancelled'];
   let currentStep = 0;
 
   function showStep(i){
@@ -296,6 +321,7 @@
     if (step === 'rate') renderRouteReview();
     document.getElementById('safety-fab').hidden = step !== 'ride';
     if (step !== 'ride') closeSafety();
+    if (step !== 'arriving' && step !== 'pickup') closeCancel();
     const sheet = document.getElementById('sheet');
     if (sheet){ sheet.scrollTop = 0; sheet.dataset.step = step; }   // css: shorter sheet during the ride, so the map shows
     updateSheetHeight();
@@ -317,6 +343,10 @@
 
   // ---- account drawer ----
   function openAccount(){
+    syncGenderButtons();
+    renderContactsEditor('drawer-contacts', profile.contacts);
+    document.getElementById('drawer-contacts-error').style.display = 'none';
+    document.getElementById('drawer-contacts-saved').hidden = true;
     document.getElementById('account-drawer').hidden = false;
     document.getElementById('drawer-scrim').hidden = false;
   }
@@ -330,7 +360,7 @@
     return ((parts[0] || 'R')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
   }
 
-  function goNext(){ if (currentStep < WIZARD_STEPS.length - 1) showStep(currentStep + 1); }
+  function goNext(){ if (currentStep < WIZARD_STEPS.indexOf('rate')) showStep(currentStep + 1); }
   function canGoBack(){ return currentStep > 0 && !NO_BACK_STEPS.includes(WIZARD_STEPS[currentStep]); }
   function goBack(){ if (canGoBack()) showStep(currentStep - 1); }
 
@@ -396,6 +426,10 @@
       nameInput.focus();
       return;
     }
+    if (!profile.gender){
+      showLoginError('gender-error', 'Choose one option.');
+      return;
+    }
 
     if (backendOn()){
       // real SMS via Firebase
@@ -419,19 +453,148 @@
     document.getElementById('login-otp').focus();
   }
 
+  // ---- rider profile: gender + emergency contacts, kept on this phone only (never uploaded) ----
+  const PROFILE_KEY = 'ridersStopProfile';
+  function loadProfile(){
+    const base = { gender:null, contacts:[], setupDone:false };
+    try{ return Object.assign(base, JSON.parse(localStorage.getItem(PROFILE_KEY) || '{}')); }catch(e){ return base; }
+  }
+  const profile = loadProfile();
+  function saveProfile(){ try{ localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); }catch(e){} }
+  function riderGender(){ return profile.gender || 'none'; }
+
+  function pickGender(g, save){
+    profile.gender = g;
+    syncGenderButtons();
+    document.getElementById('gender-error').style.display = 'none';
+    if (save){ saveProfile(); applyGender(); renderContactsUse(); }
+  }
+  function syncGenderButtons(){
+    document.querySelectorAll('[data-gender]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.gender === profile.gender)));
+  }
+  // Gender only changes suggestions and their wording; every ride type stays open to everyone.
+  function applyGender(){
+    const man = riderGender() === 'man';
+    document.getElementById('women-row').hidden = man;   // women-only rides aren't offered to men
+    if (man && womenOnly){ setWomenOnly(false); return; }
+    renderVehicles(); renderRoutes();
+  }
+
+  // contacts editor (login setup and account drawer)
+  function contactRowHtml(c){
+    return `<div class="contact-row">
+        <input type="text" class="c-name" placeholder="Name" maxlength="30" value="${escapeHtml(c.name || '')}" aria-label="Contact name">
+        <input type="tel" class="c-phone" inputmode="numeric" maxlength="10" placeholder="Phone" value="${escapeHtml(c.phone || '')}" aria-label="Contact phone" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10)">
+        <button type="button" class="c-remove" aria-label="Remove contact" onclick="removeContactRow(this)">×</button>
+      </div>`;
+  }
+  function renderContactsEditor(id, list){
+    const rows = list && list.length ? list : [{ name:'', phone:'' }];
+    document.getElementById(id).innerHTML = rows.map(contactRowHtml).join('')
+      + `<button type="button" class="add-contact" onclick="addContactRow('${id}')">+ Add another contact</button>`;
+  }
+  function addContactRow(id){
+    document.getElementById(id).querySelector('.add-contact').insertAdjacentHTML('beforebegin', contactRowHtml({}));
+  }
+  function removeContactRow(btn){
+    const ed = btn.closest('.contacts-editor');
+    btn.parentElement.remove();
+    if (!ed.querySelector('.contact-row')) addContactRow(ed.id);
+  }
+  function readContacts(id){
+    const out = [];
+    for (const row of document.getElementById(id).querySelectorAll('.contact-row')){
+      const name = row.querySelector('.c-name').value.trim();
+      const phone = row.querySelector('.c-phone').value.trim();
+      if (!name && !phone) continue;
+      if (!name) return { error:'Add a name for ' + phone + '.' };
+      if (!/^\d{10}$/.test(phone)) return { error:'Enter a 10-digit number for ' + name + '.' };
+      out.push({ name, phone });
+    }
+    return { list: out };
+  }
+
+  // first sign-in on this phone: ask who to alert (and gender, if not asked yet)
+  let pendingName = null;
+  function showSetup(){
+    document.querySelector('.login-card').classList.add('setup-mode');
+    document.getElementById('login-step-3').hidden = false;
+    document.getElementById('setup-gender-field').hidden = !!profile.gender;
+    syncGenderButtons();
+    renderContactsEditor('setup-contacts', profile.contacts);
+  }
+  function finishSetup(skip){
+    const err = document.getElementById('setup-error');
+    err.style.display = 'none';
+    if (!profile.gender){ showLoginError('setup-error', 'Choose how you’d like to be identified (or Prefer not to say).'); return; }
+    if (!skip){
+      const r = readContacts('setup-contacts');
+      if (r.error){ showLoginError('setup-error', r.error); return; }
+      if (!r.list.length){ showLoginError('setup-error', 'Add at least one contact, or tap Skip for now.'); return; }
+      profile.contacts = r.list;
+    }
+    profile.setupDone = true;
+    saveProfile();
+    enterApp(pendingName || 'Rider');
+  }
+
+  function saveDrawerContacts(){
+    const r = readContacts('drawer-contacts');
+    const err = document.getElementById('drawer-contacts-error');
+    const ok = document.getElementById('drawer-contacts-saved');
+    ok.hidden = true;
+    if (r.error){ err.textContent = r.error; err.style.display = 'block'; return; }
+    err.style.display = 'none';
+    profile.contacts = r.list;
+    saveProfile();
+    renderContactsUse();
+    ok.hidden = false;
+  }
+
+  function contactNames(max){
+    const names = profile.contacts.map(c => c.name);
+    if (!max || names.length <= max) return names.join(', ');
+    return names.slice(0, max).join(', ') + ' +' + (names.length - max);
+  }
+  // where contacts show up: safety toolkit, SOS text, checkpoint alerts
+  function renderContactsUse(){
+    const has = profile.contacts.length > 0;
+    document.getElementById('checkin-chips').innerHTML = has
+      ? profile.contacts.map(c => `<span class="chip">${escapeHtml(c.name)}</span>`).join('')
+      : '<button type="button" class="chip add" onclick="closeSafety(); openAccount()">+ Add an emergency contact</button>';
+    document.getElementById('sos-sub').textContent = (has ? 'Goes to ' + contactNames() + ' and the control room' : 'Goes to the control room')
+      + ' → police / women\'s helpline. Location shared only on press.';
+    const on = document.getElementById('checkin-toggle').checked;
+    // women riders: check-in alerts stand out in the toolkit (nothing is switched on or off for them)
+    document.getElementById('checkin-toggle').closest('.toolkit-row').classList.toggle('highlight', riderGender() === 'woman');
+    document.getElementById('cp-explain-alerts').textContent = !has
+      ? 'Add an emergency contact from your account to get check-in alerts.'
+      : on ? 'When you check in, ' + contactNames() + (profile.contacts.length > 1 ? ' get' : ' gets') + ' a message with where you are.'
+           : 'Check-in alerts are off. Turn them on in the Safety toolkit.';
+    renderStepper();
+  }
+
   function completeLogin(name){
+    pendingName = name;
+    if (!profile.setupDone){ showSetup(); return; }
+    enterApp(name);
+  }
+
+  function enterApp(name){
     document.getElementById('login-gate').style.display = 'none';
     document.getElementById('rider-greeting-text').textContent = name;
     document.getElementById('avatar-initials').textContent = initials(name);
     document.getElementById('avatar-initials-lg').textContent = initials(name);
     document.getElementById('logout-btn').style.display = '';
     updateSheetHeight();
+    applyGender();
+    renderContactsUse();
     if (backendOn() && window.backend.live) connectBackendData();
     setTimeout(() => { if (window.guideMaybeStart) window.guideMaybeStart(); }, 700);   // first-time tips (js/guide.js)
   }
 
   async function logout(){
-    try{ localStorage.removeItem('ridersStopUser'); }catch(e){}
+    try{ localStorage.removeItem('ridersStopUser'); localStorage.removeItem(PROFILE_KEY); }catch(e){}   // contacts are personal: clear them too
     if (backendOn()){ try{ await window.backend.signOut(); }catch(e){} }
     location.reload();
   }
@@ -730,6 +893,18 @@
     const pick = driverPick();             // js/picks.js
     document.getElementById('driver-choice').innerHTML = activeDrivers().map((d, i) => {
       const state = driverState[d.id] || { reviews:[] };
+      if (isReported(d)) return `
+      <div class="dc-card quiet" id="dc-${i}">
+        <div class="dc-top">
+          <div class="d-avatar">${d.init}</div>
+          <div class="dc-info">
+            <div class="dc-name">${d.name}</div>
+            <div class="d-tag">${escapeHtml(vehicleName())} · ★ ${d.rating}</div>
+          </div>
+          <button class="dc-btn" id="dc-btn-${i}" disabled>Reported</button>
+        </div>
+        <div class="d-note">You reported this captain · not offered to you</div>
+      </div>`;
       return `
       <div class="dc-card" id="dc-${i}">
         <div class="dc-top">
@@ -748,7 +923,7 @@
 
   // Drivers with complaints or no verification aren't a normal choice: Smart pick leaves them
   // out, and they sit behind a quiet "not suggested" line (tap to see them and why).
-  function notSuggested(d){ return !!d.flag || d.verified === false; }
+  function notSuggested(d){ return !!d.flag || d.verified === false || isReported(d); }
 
   function nearbyCardHtml(d, pick){
     const state = driverState[d.id] || { reviews:[] };
@@ -763,7 +938,7 @@
           </div>
           <button type="button" class="dc-btn" id="nearby-btn-${d.id}" onclick="chooseNearbyDriver('${d.id}')">Choose</button>
         </div>
-        ${quiet ? `<div class="d-note">${escapeHtml([d.verified === false ? 'Not verified' : '', d.flag || ''].filter(Boolean).join(' · '))}</div>` : ''}
+        ${quiet ? `<div class="d-note">${escapeHtml([isReported(d) ? 'You reported this captain' : '', d.verified === false ? 'Not verified' : '', d.flag || ''].filter(Boolean).join(' · '))}</div>` : ''}
         ${quiet ? '' : smartDriverHtml(d, pick)}
         ${driverReviewsHtml(d.id, state)}
       </div>`;
@@ -778,7 +953,7 @@
       + (quiet.length ? `
       <details class="not-suggested" ${openDetails.has('not-suggested') ? 'open' : ''} ontoggle="rememberDetails('not-suggested', this.open)">
         <summary>${quiet.length} more ${quiet.length === 1 ? 'driver' : 'drivers'} nearby · not suggested<svg class="icon" viewBox="0 0 24 24"><use href="#i-chev"/></svg></summary>
-        <p class="ns-why">Smart pick leaves ${quiet.length === 1 ? 'this driver' : 'these drivers'} out because of recent rider complaints or missing verification.</p>
+        <p class="ns-why">Smart pick leaves ${quiet.length === 1 ? 'this driver' : 'these drivers'} out because of recent rider complaints, missing verification, or because you reported them.</p>
         ${quiet.map(d => nearbyCardHtml(d, pick)).join('')}
       </details>` : '');
   }
@@ -1056,41 +1231,45 @@
       { id:'step-c', label:'Check C', sub:'Check-in', fareAmt:46, checkin:true },
       { id:'step-d', label:'Drop', sub:escapeHtml(shortPlace('to', 'Drop-off')), fareAmt:42, checkin:false },
     ];
-    // with a live route, split its fare across the three paid legs (roughly 38% / 32% / 30%)
+    // Amount owed if the ride ends at this checkpoint (captain stops, breakdown): cumulative share of the fare.
+    // Same split as the checkpoint positions: B at 38% of the way, C at 70%, D the full fare.
     {
       const total = fareFor(selectedVehicle, tripKm());
       legs[1].fareAmt = Math.round(total * 0.38);
-      legs[2].fareAmt = Math.round(total * 0.32);
-      legs[3].fareAmt = total - legs[1].fareAmt - legs[2].fareAmt;
+      legs[2].fareAmt = Math.round(total * 0.70);
+      legs[3].fareAmt = total;
     }
 
     const hereIdx = Math.max(0, legs.findIndex(l => l.id === rideAt));
+    const notifyOn = document.getElementById('checkin-toggle') ? document.getElementById('checkin-toggle').checked : true;
+    const told = (notifyOn && profile.contacts.length) ? contactNames(2) + ' told' : '';
+    const ifEnds = amt => `<div class="fare"><span class="fare-lbl">If the ride ends here</span>₹${amt}</div>`;
     document.getElementById('stepper').innerHTML = legs.map((l, i) => {
       let stateClass = 'pending';
       let subHtml = l.sub;
       let fareHtml = '';
-      const notifyOn = document.getElementById('checkin-toggle') ? document.getElementById('checkin-toggle').checked : true;
 
       if (l.id === 'step-a'){
         stateClass = rideStarted ? 'done' : 'pending';
         subHtml = rideStarted ? 'Verified ✓' : l.sub;
+        fareHtml = `<div class="fare"><span class="fare-lbl">Ends here</span>₹0</div>`;
       } else if (l.checkin){
         const done = checkpointDone[l.id];
         if (done){
           stateClass = 'done';
-          subHtml = 'Checked in ✓' + (notifyOn ? '<div class="step-notify">Amma told</div>' : '');
-          fareHtml = `<div class="fare">₹${l.fareAmt} paid</div>`;
+          subHtml = 'Checked in ✓' + (told ? `<div class="step-notify">${escapeHtml(told)}</div>` : '');
+          fareHtml = `<div class="fare covered"><span class="fare-lbl">Covered ✓ up to</span>₹${l.fareAmt}</div>`;
         } else if (rideStarted){
           stateClass = 'pending';
           subHtml = `<button type="button" class="step-checkin-btn" onclick="event.stopPropagation(); checkInLeg('${l.id}')">Check in</button>`;
-          fareHtml = `<div class="fare">₹${l.fareAmt}</div>`;
+          fareHtml = ifEnds(l.fareAmt);
         } else {
           stateClass = 'pending';
           subHtml = 'Upcoming';
-          fareHtml = `<div class="fare">₹${l.fareAmt}</div>`;
+          fareHtml = ifEnds(l.fareAmt);
         }
       } else {
-        fareHtml = `<div class="fare">₹${l.fareAmt}</div>`;
+        fareHtml = `<div class="fare"><span class="fare-lbl">Full fare</span>₹${l.fareAmt}</div>`;
       }
 
       // during the ride, tap a checkpoint to move the car pointer there (here and on the map)
@@ -1183,6 +1362,121 @@
   }
 
   function restartDemo(){
+    resetRideState();
+    showStep(0);
+  }
+
+  // ---- cancel ride (while the captain is coming, until the ride starts) ----
+  // fault:'captain' → never a fee. Otherwise ₹CANCEL_FEE once the captain has arrived (they came to you).
+  const CANCEL_FEE = 20;
+  const CANCEL_REASONS = [
+    { id:'long',     label:'Captain is taking too long' },
+    { id:'notmoving',label:'Captain isn’t moving towards me', fault:'captain' },
+    { id:'asked',    label:'Captain asked me to cancel', fault:'captain' },
+    { id:'money',    label:'Captain asked for extra money or cash only', fault:'captain' },
+    { id:'unsafe',   label:'I don’t feel safe with this captain', fault:'captain' },
+    { id:'pickup',   label:'Wrong pickup location' },
+    { id:'plans',    label:'Changed my plans / booked by mistake' },
+    { id:'other_ride', label:'Found another ride' },
+    { id:'other',    label:'Other' },
+  ];
+  let cancelReason = null;
+  let lastCancel = null;   // { reason, fee, driver }
+
+  function cancelFee(reasonId){
+    const r = CANCEL_REASONS.find(x => x.id === reasonId);
+    if (!r || r.fault === 'captain') return 0;
+    return arrival.done ? CANCEL_FEE : 0;
+  }
+  function openCancel(){
+    cancelReason = null;
+    document.getElementById('reason-list').innerHTML = CANCEL_REASONS.map(r => `
+      <label class="reason">
+        <input type="radio" name="cancel-reason" value="${r.id}" onchange="pickCancelReason('${r.id}')">
+        <span>${r.label}</span>
+      </label>`).join('');
+    const other = document.getElementById('cancel-other');
+    other.value = ''; other.hidden = true;
+    document.getElementById('confirm-cancel').disabled = true;
+    renderFeeNote();
+    document.getElementById('cancel-sheet').hidden = false;
+    document.getElementById('cancel-scrim').hidden = false;
+  }
+  function closeCancel(){
+    const s = document.getElementById('cancel-sheet');
+    if (!s) return;
+    s.hidden = true;
+    document.getElementById('cancel-scrim').hidden = true;
+  }
+  function cancelOpen(){ return !document.getElementById('cancel-sheet').hidden; }
+  function pickCancelReason(id){
+    cancelReason = id;
+    const other = document.getElementById('cancel-other');
+    other.hidden = id !== 'other';
+    if (id === 'other') other.focus();
+    document.getElementById('confirm-cancel').disabled = false;
+    renderFeeNote();
+  }
+  function renderFeeNote(){
+    const el = document.getElementById('fee-note');
+    const r = CANCEL_REASONS.find(x => x.id === cancelReason);
+    const fee = cancelFee(cancelReason);
+    if (r && r.fault === 'captain'){
+      el.className = 'fee-note free';
+      el.textContent = '✦ Free: this is on the captain, so you pay nothing. We\'ll look into it.';
+    } else if (!arrival.done){
+      el.className = 'fee-note free';
+      el.textContent = '✦ Free: the captain hasn\'t reached you yet.';
+    } else {
+      el.className = 'fee-note fee';
+      el.textContent = '✦ ₹' + (r ? fee : CANCEL_FEE) + ' cancellation fee: the captain has already come to your pickup. It\'s free if the captain caused the problem.';
+    }
+  }
+  function confirmCancel(){
+    if (!cancelReason) return;
+    const r = CANCEL_REASONS.find(x => x.id === cancelReason);
+    const note = cancelReason === 'other' ? document.getElementById('cancel-other').value.trim().slice(0, 200) : '';
+    lastCancel = { reason: r, note, fee: cancelFee(cancelReason), driver: captainForRide() };
+    closeCancel();
+    clearInterval(arrival.timer); arrival.timer = null;
+    document.dispatchEvent(new CustomEvent('captainprogress', { detail: -1 }));
+    const d = lastCancel.driver;
+    document.getElementById('cancel-summary').innerHTML = `
+      <div><span>Reason</span><b>${escapeHtml(note ? 'Other: ' + note : r.label)}</b></div>
+      ${d ? `<div><span>Captain</span><b>${escapeHtml(d.name)}</b></div>` : ''}
+      <div><span>Charge</span><b class="${lastCancel.fee ? 'warn' : 'good'}">${lastCancel.fee ? '₹' + lastCancel.fee + ' cancellation fee' : 'No charge'}</b></div>`;
+    const reportBox = document.getElementById('report-box');
+    reportBox.hidden = cancelReason !== 'unsafe' || !d;
+    const btn = document.getElementById('report-btn');
+    btn.disabled = false;
+    btn.textContent = 'Report this captain';
+    showStep(WIZARD_STEPS.indexOf('cancelled'));
+  }
+
+  // Reported captains are kept on this phone and never suggested again.
+  function reportedIds(){
+    try{ return JSON.parse(localStorage.getItem('ridersStopReported') || '[]'); }catch(e){ return []; }
+  }
+  function isReported(d){ return !!d && reportedIds().includes(d.id || d.name); }
+  function reportCaptain(){
+    const d = lastCancel && lastCancel.driver;
+    if (!d) return;
+    const ids = reportedIds();
+    const key = d.id || d.name;
+    if (!ids.includes(key)) ids.push(key);
+    try{ localStorage.setItem('ridersStopReported', JSON.stringify(ids)); }catch(e){}
+    const btn = document.getElementById('report-btn');
+    btn.disabled = true;
+    btn.textContent = 'Reported ✓ · you won’t be matched with ' + d.name.split(' ')[0] + ' again';
+    renderDriverChoice(); renderNearbyDrivers();
+  }
+  // Same trip, new captain: back to the Drivers step with a fresh offer.
+  function rebookDriver(){
+    resetRideState();
+    showStep(WIZARD_STEPS.indexOf('drivers'));
+  }
+
+  function resetRideState(){
     document.getElementById('rate-submit').style.display = '';
     document.getElementById('rate-thanks').style.display = 'none';
     document.getElementById('restart-btn').style.display = 'none';
@@ -1207,8 +1501,7 @@
     rideAt = 'step-a';
     renderStepper();
     closeSafety();
-
-    showStep(0);
+    closeCancel();
   }
 
   // ---- ride time: Now, or schedule Today / Tomorrow at any time ----
@@ -1285,8 +1578,8 @@
   document.getElementById('return-toggle').addEventListener('change', () => { renderReturnInfo(); renderVehicles(); });
 
   document.getElementById('checkin-toggle').addEventListener('change', e => {
-    document.getElementById('checkin-chip').style.opacity = e.target.checked ? '1' : '.4';
-    renderStepper();
+    document.getElementById('checkin-chips').style.opacity = e.target.checked ? '1' : '.4';
+    renderContactsUse();
   });
 
   document.getElementById('companion-toggle').addEventListener('change', e => {
@@ -1325,6 +1618,8 @@
   document.getElementById('from').addEventListener('input', updateMapLabels);
   document.getElementById('to').addEventListener('input', updateMapLabels);
   showStep(0);
+  syncGenderButtons();
+  renderContactsUse();
 
   document.getElementById('login-phone').addEventListener('input', e => {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 10);
