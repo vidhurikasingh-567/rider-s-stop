@@ -1,0 +1,65 @@
+rules_version = '2';
+
+// Rider's Stop: Firestore security rules
+// - Only signed-in riders can read or write anything.
+// - Reviews: anyone signed in can read; you can only post as yourself, and only
+//   well-formed reviews (1-5 stars, up to 500 characters). You can delete your own.
+// - Route tags: signed-in riders can add tags; nobody can remove other riders' tags.
+// - Ride ratings and your profile: only you can see them.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid)  { return signedIn() && request.auth.uid == uid; }
+
+    function validReview() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['reviewer', 'quote', 'rating', 'ts', 'uid'])
+        && d.keys().hasAll(['quote', 'rating', 'ts', 'uid'])
+        && d.uid == request.auth.uid
+        && d.quote is string && d.quote.size() > 0 && d.quote.size() <= 500
+        && d.rating is number && d.rating >= 1 && d.rating <= 5
+        && (!('reviewer' in d) || (d.reviewer is string && d.reviewer.size() <= 60))
+        && d.ts is number;
+    }
+
+    function validTags() {
+      let t = request.resource.data.tags;
+      return request.resource.data.keys().hasOnly(['tags']) && t is list && t.size() <= 40;
+    }
+
+    match /routes/{routeId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validTags();
+      // updates may only add tags, never remove existing ones
+      allow update: if signedIn() && validTags() && request.resource.data.tags.hasAll(resource.data.tags);
+
+      match /reviews/{reviewId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && validReview();
+        allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      }
+    }
+
+    match /drivers/{driverId}/reviews/{reviewId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validReview();
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /rides/{rideId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['rating', 'comment', 'route', 'vehicle', 'womenDriver', 'from', 'to', 'fare', 'uid', 'ts'])
+        && (!('womenDriver' in request.resource.data) || request.resource.data.womenDriver is bool)
+        && request.resource.data.rating is number
+        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 1000;
+    }
+
+    match /users/{uid} {
+      allow read, write: if isMe(uid);
+    }
+  }
+}

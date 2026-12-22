@@ -1,0 +1,5 @@
+# Shell scripts must keep Unix line endings (they break on Mac/Linux with Windows ones)
+gradlew text eol=lf
+*.sh text eol=lf
+# Windows scripts keep Windows line endings
+*.bat text eol=crlf

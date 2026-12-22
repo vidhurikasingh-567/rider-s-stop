@@ -1,0 +1,42 @@
+/* ==========================================================================
+   Rider's Stop: phone / Android layer (safe areas, touch sizes)
+   app.css holds the look; this file only adapts to phones and the Android app.
+   ========================================================================== */
+
+/* Safe areas: in the Android app Capacitor's SystemBars plugin sets
+   --safe-area-inset-*; in a browser we fall back to env(). */
+:root{
+  --sa-top:    var(--safe-area-inset-top,    env(safe-area-inset-top, 0px));
+  --sa-right:  var(--safe-area-inset-right,  env(safe-area-inset-right, 0px));
+  --sa-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sa-left:   var(--safe-area-inset-left,   env(safe-area-inset-left, 0px));
+}
+
+html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+body{ -webkit-tap-highlight-color:transparent; overscroll-behavior:none; }
+
+/* login gate: clear the bars, and scroll (not clip) when the keyboard is up */
+.login-gate{
+  padding:calc(24px + var(--sa-top)) calc(20px + var(--sa-right)) calc(24px + var(--sa-bottom)) calc(20px + var(--sa-left));
+  overflow-y:auto;
+  align-items:flex-start;
+}
+.login-card{ margin:auto; position:relative; }
+
+/* touch screens: 16px inputs (no zoom on focus), bigger targets */
+@media (pointer: coarse){
+  .login-field input, .tag-add input, .review-form input[type="text"], .rate-card textarea{ font-size:16px; }
+  .login-btn, .dc-btn{ min-height:46px; }
+  .review-form button, .tag-add button, .step-checkin-btn{ min-height:40px; }
+  .tag{ min-height:36px; }
+  .review-form .mini-stars{ font-size:26px; gap:5px; }
+  .loc-suggest button{ padding:14px; font-size:15.5px; }
+}
+
+/* very narrow phones */
+@media (max-width:360px){
+  .panel-head h2{ font-size:19px; }
+  .appbar-brand .wordmark{ font-size:17px; }
+  .vehicle-card{ gap:10px; padding:10px 12px; }
+  .v-icon{ width:40px; height:40px; }
+}

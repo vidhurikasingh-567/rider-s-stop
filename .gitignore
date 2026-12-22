@@ -1,0 +1,40 @@
+node_modules/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.keystore
+*.jks
+google-services.json
+www/js/config.js
+
+# --- added at Git setup ---
+# environment files, keys and credentials (never commit)
+.env
+.env.*
+!.env.example
+keystore.properties
+*.p12
+*.pem
+*.key
+*.pfx
+service-account*.json
+*credentials*.json
+*secret*
+
+# build output
+build/
+dist/
+android/app/release/
+*.apk
+*.aab
+
+# Firebase CLI cache and logs
+.firebase/
+firebase-debug.log
+firestore-debug.log
+*.log
+
+# editor / OS files
+.DS_Store
+Thumbs.db

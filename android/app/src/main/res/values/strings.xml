@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Rider\'s Stop</string>
+    <string name="title_activity_main">Rider\'s Stop</string>
+    <string name="package_name">com.ridersstop.app</string>
+    <string name="custom_url_scheme">com.ridersstop.app</string>
+</resources>

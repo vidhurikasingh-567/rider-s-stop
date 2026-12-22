@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// Rider's Stop: Cloud Storage security rules
+// Each rider has a private folder, users/<their id>/, for files such as SOS video notes.
+// Nobody else can read or write it. Files are capped at 50 MB.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.size < 50 * 1024 * 1024;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

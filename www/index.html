@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161728" media="(prefers-color-scheme: dark)">
+<title>Rider's Stop</title>
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/mobile.css">
+<link rel="stylesheet" href="css/maps.css">
+</head>
+<body>
+
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-verified" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.4 8.5-7 10-3.6-1.5-7-5-7-10V5l7-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8.5 12.2l2.4 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l9.5 17H2.5L12 3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 10v4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="17.4" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-contact" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 20c1-4 4-6 7.5-6s6.5 2 7.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="8.5" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="9.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3 19c.8-3.4 3-5.2 5.5-5.2s4.7 1.8 5.5 5.2M14.8 19c.6-2.6 2.1-4.1 4-4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-face" viewBox="0 0 24 24"><path d="M4 4h4M4 4v4M20 4h-4M20 4v4M4 20h4M4 20v-4M20 20h-4M20 20v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><circle cx="12" cy="11" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M8 17c1-2 2.6-3 4-3s3 1 4 3" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M10.8 12h9.7M17 12v3M20 12v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-plate" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="2" stroke="currentColor" stroke-width="1.6" fill="none"/><path d="M6.5 12h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-7.5 7-12a7 7 0 0 0-14 0c0 4.5 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="9" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-return" viewBox="0 0 24 24"><path d="M4 9h12a4 4 0 0 1 0 8H9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 5L4 9l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-light" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" fill="currentColor"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l7 3v6c0 5-3.4 8.5-7 10-3.6-1.5-7-5-7-10V5l7-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 7.5v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="15.6" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-scooter" viewBox="0 0 24 24"><circle cx="5.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 17h7.5l2-6.5H20M15.5 6H18l1.5 4.5M3 13.5h6.5a2 2 0 0 1 2 2V17M5 13.5V11h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-woman" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 7.5c0 4-1.5 5.5-2.5 6.5M15.5 7.5c0 4 1.5 5.5 2.5 6.5M5.5 20.5c1-3.3 3.5-5 6.5-5s5.5 1.7 6.5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-erick" viewBox="0 0 24 24"><path d="M3 15V7.5a1.5 1.5 0 0 1 1.5-1.5h9L17 10v5M3 7h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M17 15h3.5M3 15h2M10 15h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="7.5" cy="16.5" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16.5" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M20 9l-1.2 2.4h2L19.5 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-suv" viewBox="0 0 24 24"><path d="M3 16v-4l2-4.5A2 2 0 0 1 6.8 6.3h8.4a2 2 0 0 1 1.6.8L20 11l1 1v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 12h18M11 6.5V12" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="16.5" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="16.5" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-premium" viewBox="0 0 24 24"><path d="M4 16l1.5-5A2 2 0 0 1 7.4 9.5h9.2a2 2 0 0 1 1.9 1.5L20 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="3" y="16" width="18" height="3" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4L12 8l-2.2 1.1.5-2.4L8.5 5l2.4-.3z" fill="currentColor"/></symbol>
+  <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="6" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="17" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 17l4-8h5l3 8M10 9h3M13 9l3 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M4 16V9a2 2 0 0 1 2-2h6l4 4h2a2 2 0 0 1 2 2v3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 16h1M20 16h-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M4 16l1.5-5A2 2 0 0 1 7.4 9.5h9.2a2 2 0 0 1 1.9 1.5L20 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><rect x="3" y="16" width="18" height="3" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.5" cy="19.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="16.5" cy="19.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+</svg>
+
+<div class="login-gate" id="login-gate">
+  <span class="gate-deco" style="top:8%;left:6%;transform:rotate(-12deg)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-scooter"/></svg></span>
+  <span class="gate-deco" style="top:10%;right:7%;transform:rotate(10deg)" aria-hidden="true">✨</span>
+  <span class="gate-deco" style="bottom:9%;left:9%;transform:rotate(8deg)" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg></span>
+  <span class="gate-deco" style="bottom:12%;right:9%;transform:rotate(-8deg)" aria-hidden="true">🌙</span>
+  <div class="login-card">
+    <div class="brand-mark">
+      <svg class="pin-icon" viewBox="0 0 40 54" aria-hidden="true">
+        <defs><linearGradient id="pinGradLogin" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent)"/>
+        </linearGradient></defs>
+        <path d="M20 0c11 0 20 9 20 20 0 14-20 34-20 34S0 34 0 20C0 9 9 0 20 0z" fill="url(#pinGradLogin)"/>
+        <circle cx="20" cy="19" r="7" fill="var(--paper-raised)"/>
+      </svg>
+      <span class="wordmark"><span class="w-dark">Rider's</span> <span class="w-pink">Stop</span></span>
+    </div>
+    <svg class="road-flourish" viewBox="0 0 220 12" aria-hidden="true">
+      <path d="M2 4c40 12 90 12 130 2s60-8 86 4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+    </svg>
+    <div class="brand-tagline">Every ride. A safer tomorrow.</div>
+
+    <h2>Welcome 👋</h2>
+    <p class="sub">Sign in to plan your journey.</p>
+
+    <div id="login-step-1">
+      <div class="login-field">
+        <label for="login-name">Your name</label>
+        <input type="text" id="login-name" placeholder="e.g. Priya Sharma" autocomplete="name">
+        <div class="login-hint" id="name-error" style="display:none; color:var(--warn)">Enter your name.</div>
+      </div>
+      <div class="login-field">
+        <label for="login-phone">Phone number</label>
+        <input type="tel" id="login-phone" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number">
+        <div class="login-hint" id="phone-error" style="display:none; color:var(--warn)">Enter a valid 10-digit phone number.</div>
+      </div>
+      <button type="button" class="login-btn" id="send-otp-btn" onclick="sendOtp()">Send OTP</button>
+      <div id="recaptcha-box"></div>
+    </div>
+
+    <div id="login-step-2" class="login-otp">
+      <div class="login-field">
+        <label for="login-otp">Enter OTP</label>
+        <input type="text" id="login-otp" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="one-time-code">
+        <div class="login-hint" id="otp-hint">Demo OTP: 1234</div>
+        <div class="login-hint" id="otp-error" style="display:none; color:var(--warn)">Incorrect OTP — enter 1234 to continue.</div>
+      </div>
+      <button type="button" class="login-btn" id="verify-otp-btn" onclick="verifyLogin()">Verify &amp; continue</button>
+    </div>
+
+    <div class="login-privacy">
+      <svg class="icon" viewBox="0 0 24 24"><use href="#i-lock"/></svg>
+      Your number stays private — we never share it with drivers.
+    </div>
+  </div>
+</div>
+
+<!-- ============ map (full screen, behind everything) ============ -->
+<div class="map-bg" id="map-bg">
+  <div class="map-live-wrap" id="map-live-wrap" hidden>
+    <div class="live-map" id="live-map"></div>
+  </div>
+</div>
+
+<!-- ============ top bar over the map ============ -->
+<header class="appbar">
+  <div class="appbar-brand">
+    <svg class="pin-icon" viewBox="0 0 40 54" aria-hidden="true">
+      <defs><linearGradient id="pinGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent)"/>
+      </linearGradient></defs>
+      <path d="M20 0c11 0 20 9 20 20 0 14-20 34-20 34S0 34 0 20C0 9 9 0 20 0z" fill="url(#pinGrad)"/>
+      <circle cx="20" cy="19" r="7" fill="var(--paper-raised)"/>
+    </svg>
+    <span class="wordmark"><span class="w-dark">Rider's</span> <span class="w-pink">Stop</span></span>
+  </div>
+  <button type="button" class="avatar-btn" id="account-btn" aria-label="Account and settings" onclick="openAccount()">
+    <span id="avatar-initials">R</span>
+  </button>
+</header>
+
+<!-- floating map controls -->
+<div class="map-overlay-top">
+  <div class="map-tap-row" id="map-tap-row" hidden>
+    <span>Tap map:</span>
+    <button type="button" class="tap-chip active" data-target="from"><span class="mp-dot mp-dot-from"></span>Pickup</button>
+    <button type="button" class="tap-chip" data-target="to"><span class="mp-dot mp-dot-to"></span>Drop</button>
+  </div>
+  <div class="map-status" id="map-status" hidden></div>
+</div>
+<button type="button" class="map-fab" id="map-locate" aria-label="Show my location">
+  <svg class="icon" viewBox="0 0 24 24"><use href="#i-locate"/></svg>
+</button>
+
+<!-- ============ bottom sheet: one panel per step ============ -->
+<main class="sheet" id="sheet">
+  <div class="sheet-handle" aria-hidden="true"></div>
+
+  <!-- 1. Where to? -->
+  <section id="plan" class="panel">
+    <div class="panel-head">
+      <h2>Where to?</h2>
+      <span class="hint-pill" id="plan-sub" hidden></span>
+    </div>
+
+    <form class="trip-box" onsubmit="return false">
+      <div class="trip-line" aria-hidden="true"><span class="mp-dot mp-dot-from"></span><span class="trip-rail"></span><span class="mp-dot mp-dot-to sq"></span></div>
+      <div class="trip-fields">
+        <div class="field">
+          <label for="from" class="sr-only">Pickup</label>
+          <input type="text" id="from" value="Whitefield Metro Station" placeholder="Pickup location" autocomplete="off">
+          <div class="loc-suggest" id="from-suggest"></div>
+        </div>
+        <div class="field">
+          <label for="to" class="sr-only">Drop</label>
+          <input type="text" id="to" value="HSR Layout, Sector 2" placeholder="Where are you going?" autocomplete="off">
+          <div class="loc-suggest" id="to-suggest"></div>
+        </div>
+      </div>
+    </form>
+
+    <button type="button" class="use-loc-btn" id="use-my-location" hidden>
+      <svg class="icon" viewBox="0 0 24 24"><use href="#i-locate"/></svg>Use my location
+    </button>
+
+    <div class="chip-row">
+      <!-- the hour (0–23) of the chosen ride time; app.js and picks.js read it -->
+      <input type="hidden" id="time" value="20">
+      <button type="button" class="chip-select" id="time-chip" aria-expanded="false" aria-controls="time-panel" onclick="toggleTimePanel()">
+        <svg class="icon" viewBox="0 0 24 24"><use href="#i-clock"/></svg>
+        <span id="time-label">Now</span>
+        <svg class="icon chev" viewBox="0 0 24 24"><use href="#i-chev"/></svg>
+      </button>
+      <label class="chip-toggle" id="return-switch">
+        <input type="checkbox" id="return-toggle">
+        <svg class="icon" viewBox="0 0 24 24"><use href="#i-return"/></svg>Return trip
+      </label>
+    </div>
+
+    <div class="time-panel" id="time-panel" hidden>
+      <div class="seg" role="group" aria-label="When">
+        <button type="button" data-day="now" onclick="setRideDay('now')">Now</button>
+        <button type="button" data-day="today" onclick="setRideDay('today')">Today</button>
+        <button type="button" data-day="tomorrow" onclick="setRideDay('tomorrow')">Tomorrow</button>
+      </div>
+      <label class="time-row" id="time-row" hidden>
+        <span>Pickup at</span>
+        <input type="time" id="time-input" value="21:40" onchange="applyRideTime()">
+      </label>
+      <div class="time-hint" id="time-hint" hidden></div>
+      <button type="button" class="time-done" onclick="toggleTimePanel(false)">Done</button>
+    </div>
+
+    <div class="return-panel" id="return-panel" hidden>
+      <label class="time-row">
+        <span>Coming back at</span>
+        <input type="time" id="return-time" value="22:30" onchange="renderReturnInfo(); renderVehicles()">
+      </label>
+      <div class="return-why" id="return-why"></div>
+    </div>
+
+    <div class="night-note" id="night-note">
+      <svg class="icon" viewBox="0 0 24 24"><use href="#i-moon"/></svg>
+      <span id="night-note-text">Night trip · safest routes first</span>
+    </div>
+
+    <div class="route-summary" id="route-summary" hidden></div>
+
+    <div class="map-preview-labels" hidden>
+      <span id="mp-from-label">Whitefield Metro Station</span>
+      <span id="mp-to-label">HSR Layout, Sector 2</span>
+    </div>
+
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" onclick="goNext()">Choose ride</button>
+    </div>
+  </section>
+
+  <!-- 2. Vehicle -->
+  <section id="vehicle" class="panel" style="display:none">
+    <div class="panel-head">
+      <button type="button" class="back-btn" onclick="goBack()" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+      <h2>Choose a ride</h2>
+    </div>
+    <div class="chip-row women-row">
+      <label class="chip-toggle women-chip">
+        <input type="checkbox" id="women-toggle" onchange="setWomenOnly(this.checked)">
+        <svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg>Women drivers
+      </label>
+    </div>
+    <div class="vehicle-list" id="vehicle-list"></div>
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" onclick="goNext()">See routes</button>
+    </div>
+  </section>
+
+  <!-- 3. Routes -->
+  <section id="compare" class="panel" style="display:none">
+    <div class="panel-head">
+      <button type="button" class="back-btn" onclick="goBack()" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+      <h2>Pick a route</h2>
+      <button type="button" class="link-btn" onclick="openGoogleMaps()">
+        <svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg>Maps
+      </button>
+    </div>
+    <div class="routes" id="route-list" role="radiogroup" aria-label="Route options"></div>
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" onclick="goNext()">Find drivers</button>
+    </div>
+  </section>
+
+  <!-- 4. Drivers -->
+  <section id="drivers" class="panel" style="display:none">
+    <div class="panel-head">
+      <button type="button" class="back-btn" onclick="goBack()" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+      <h2>Pick a driver</h2>
+      <span class="timer-pill"><svg class="icon" viewBox="0 0 24 24"><use href="#i-clock"/></svg><span class="clock mono" id="countdown-clock">00:45</span></span>
+    </div>
+    <div class="info-row">
+      <span><svg class="icon" viewBox="0 0 24 24"><use href="#i-lock"/></svg>Number masked</span>
+      <span>Smart pick auto-assigned at 0:00</span>
+    </div>
+
+    <div class="driver-choice" id="driver-choice"></div>
+
+    <div class="also-nearby">
+      <div class="lbl-row"><span>Also nearby</span></div>
+      <div class="driver-list" id="driver-list"></div>
+    </div>
+
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" id="next-drivers" onclick="goNext()" disabled>Confirm driver</button>
+    </div>
+  </section>
+
+  <!-- 5. Captain arriving -->
+  <section id="arriving" class="panel" style="display:none">
+    <div class="panel-head">
+      <button type="button" class="back-btn" onclick="goBack()" aria-label="Back"><svg class="icon" viewBox="0 0 24 24"><use href="#i-back"/></svg></button>
+      <h2 id="arrive-title">Captain arriving</h2>
+      <span class="timer-pill" id="arrive-pill"><span class="mono" id="arrive-eta">3 min</span></span>
+    </div>
+    <div class="arrive-bar" aria-hidden="true"><span id="arrive-progress"></span></div>
+    <div class="arrive-status" id="arrive-status">On the way to your pickup</div>
+
+    <div class="arrive-card" id="arrive-card">
+      <div class="dc-top">
+        <div class="d-avatar" id="arrive-init">RV</div>
+        <div class="dc-info">
+          <div class="dc-name" id="arrive-name">Ramesh V.</div>
+          <div class="d-tag" id="arrive-meta">Auto · ★ 4.9</div>
+        </div>
+        <span class="plate mono" id="arrive-plate">KA 05 AB 4521</span>
+      </div>
+      <div class="ride-otp" id="ride-otp">
+        <span>Ride OTP</span><strong class="mono">4821</strong>
+        <small>Share it only after the plate matches</small>
+      </div>
+    </div>
+
+    <button type="button" class="link-btn skip-wait" id="skip-wait" onclick="finishArrival()">Skip wait (demo)</button>
+
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" id="next-arriving" onclick="goNext()" disabled>Verify captain</button>
+    </div>
+  </section>
+
+  <!-- 6. Verify at pickup -->
+  <section id="pickup" class="panel" style="display:none">
+    <div class="panel-head">
+      <h2>Verify captain</h2>
+    </div>
+
+    <div class="verify-checks">
+      <div class="check-item" id="check-face">
+        <div class="ic-wrap"><svg class="icon" viewBox="0 0 24 24"><use href="#i-face"/></svg></div>
+        <h5>Face</h5>
+        <div class="status" id="face-status">Waiting</div>
+      </div>
+      <div class="check-item" id="check-otp">
+        <div class="ic-wrap"><svg class="icon" viewBox="0 0 24 24"><use href="#i-key"/></svg></div>
+        <h5>OTP</h5>
+        <div class="otp-boxes" id="otp-boxes"><span>&middot;</span><span>&middot;</span><span>&middot;</span><span>&middot;</span></div>
+      </div>
+      <div class="check-item" id="check-plate">
+        <div class="ic-wrap"><svg class="icon" viewBox="0 0 24 24"><use href="#i-plate"/></svg></div>
+        <h5>Plate</h5>
+        <div class="status mono" id="plate-status">KA 05 AB 4521</div>
+      </div>
+    </div>
+
+    <div class="verify-actions">
+      <button class="sim-btn" id="sim-btn" type="button" onclick="simulateArrival()">Start verification</button>
+      <span class="ride-status" id="ride-status"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg>All checks passed</span>
+    </div>
+
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" id="next-pickup" onclick="startRide()" disabled>Start ride</button>
+    </div>
+  </section>
+
+  <!-- 7. Ride in progress -->
+  <section id="ride" class="panel" style="display:none">
+    <div class="panel-head">
+      <h2>On the way</h2>
+      <span class="live-pill"><span class="live-dot"></span>Ride started</span>
+    </div>
+    <div class="ride-banner" id="ride-banner" role="status" hidden>
+      <span class="rb-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg></span>
+      <span><strong>Ride started</strong><small id="ride-banner-sub"></small></span>
+    </div>
+    <div class="ride-info" id="ride-info"></div>
+
+    <div class="lbl-row"><span>Checkpoints · tap one to go there</span></div>
+    <div class="stepper-wrap">
+      <span class="ride-pointer" id="ride-pointer" hidden aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-car"/></svg></span>
+      <div class="stepper" id="stepper"></div>
+    </div>
+
+    <div class="road-tags" id="road-tags">
+      <div class="lbl-row"><span>How's this road?</span></div>
+      <p class="road-sub">Tag what you see. It helps the next rider choose a route.</p>
+      <div class="tag-row" id="road-tag-row"></div>
+      <div class="tag-add">
+        <input type="text" id="road-tag-input" placeholder="Add your own tag" maxlength="40">
+        <button type="button" onclick="addRoadTagCustom()">Add</button>
+      </div>
+    </div>
+
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" id="end-ride" onclick="goNext()">End ride &amp; rate</button>
+    </div>
+  </section>
+
+  <!-- 8. Rate -->
+  <section id="rate" class="panel" style="display:none">
+    <div class="panel-head">
+      <h2>How was your ride?</h2>
+    </div>
+    <div class="rate-card">
+      <div class="star-input" id="star-input" role="radiogroup" aria-label="Rate this ride">
+        <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+      </div>
+      <textarea id="rate-text" placeholder="Anything to share? (optional)"></textarea>
+      <button type="button" id="rate-submit" onclick="submitRating()">Submit</button>
+      <span class="rate-thanks" id="rate-thanks" style="display:none">Thanks! This helps the next rider.</span>
+    </div>
+    <div class="route-review" id="route-review"></div>
+    <div class="wizard-nav">
+      <button type="button" class="wnav-next" id="restart-btn" onclick="restartDemo()" style="display:none">Plan another trip</button>
+    </div>
+  </section>
+</main>
+
+<!-- ============ safety toolkit: one tap away during the ride ============ -->
+<button type="button" class="safety-fab" id="safety-fab" onclick="openSafety()" hidden aria-label="Safety toolkit">
+  <svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg><span>Safety</span>
+</button>
+<div class="drawer-scrim" id="safety-scrim" onclick="closeSafety()" hidden></div>
+<section class="safety-sheet" id="safety-sheet" aria-label="Safety toolkit" hidden>
+  <div class="panel-head">
+    <span class="safety-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg></span>
+    <h2>Safety toolkit</h2>
+    <button type="button" class="back-btn" onclick="closeSafety()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="toolkit" id="toolkit-wrap">
+    <div class="toolkit-row sos-row">
+      <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-alert"/></svg></div>
+      <div class="body">
+        <h4>Silent SOS</h4>
+        <div class="sos-modes">
+          <button type="button" class="mode-btn active" id="mode-text" onclick="setSosMode('text')">Text</button>
+          <button type="button" class="mode-btn" id="mode-video" onclick="setSosMode('video')">Video</button>
+        </div>
+        <button class="sos-btn" id="sos-btn" type="button">
+          <span class="dot"></span><span id="sos-label">Send silent text alert</span>
+        </button>
+        <div class="sos-sub">Goes to control room → police / women's helpline. Location shared only on press.</div>
+      </div>
+    </div>
+
+    <div class="toolkit-row">
+      <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-contact"/></svg></div>
+      <div class="body">
+        <div class="row-top">
+          <h4>Alert a contact at check-ins</h4>
+          <label class="switch"><input type="checkbox" id="checkin-toggle" checked><span class="track"></span></label>
+        </div>
+        <span class="chip" id="checkin-chip">Amma</span>
+      </div>
+    </div>
+
+    <div class="toolkit-row">
+      <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-users"/></svg></div>
+      <div class="body">
+        <div class="row-top">
+          <h4>Companion match</h4>
+          <label class="switch"><input type="checkbox" id="companion-toggle"><span class="track"></span></label>
+        </div>
+        <p id="companion-text">Ride with verified riders going your way</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ account drawer ============ -->
+<div class="drawer-scrim" id="drawer-scrim" onclick="closeAccount()" hidden></div>
+<aside class="drawer" id="account-drawer" aria-label="Account" hidden>
+  <div class="drawer-head">
+    <div class="avatar-lg" id="avatar-initials-lg">R</div>
+    <div>
+      <div class="drawer-name" id="rider-greeting-text">Rider</div>
+      <div class="drawer-sub">Every ride. A safer tomorrow.</div>
+    </div>
+  </div>
+
+  <div class="drawer-group">
+    <div class="drawer-label">Theme</div>
+    <div class="seg" role="group" aria-label="Theme">
+      <button type="button" data-theme-choice="system" onclick="setTheme('system')">Auto</button>
+      <button type="button" data-theme-choice="light" onclick="setTheme('light')">Light</button>
+      <button type="button" data-theme-choice="dark" onclick="setTheme('dark')">Dark</button>
+    </div>
+  </div>
+
+  <div class="drawer-group">
+    <div class="drawer-label">Help</div>
+    <button type="button" class="drawer-link" onclick="closeAccount(); guideRestart()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-spark"/></svg>Show tips again</button>
+  </div>
+
+  <div class="drawer-group">
+    <div class="drawer-label">About</div>
+    <p class="drawer-about">Rider reviews on lighting, detours and drivers, before you ride.</p>
+    <span class="proto-badge">Working demo</span>
+  </div>
+
+  <button type="button" id="logout-btn" class="logout-btn" onclick="logout()" style="display:none">Log out</button>
+</aside>
+
+<script src="vendor/capacitor.js"></script>
+<script src="js/config.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/picks.js"></script>
+<script src="js/app.js"></script>
+<script src="js/guide.js"></script>
+<script src="js/native.js"></script>
+<script src="js/maps.js"></script>
+</body>
+</html>
