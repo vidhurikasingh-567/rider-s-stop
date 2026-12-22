@@ -44,6 +44,7 @@
       { sel:'.stepper-wrap', title:'Checkpoints', text:'Tap a checkpoint to see it on the map; the car moves there. Check in tells your emergency contacts.' },
       { sel:'#cp-explain', title:'What the amounts mean', text:'Each amount is what you pay if the ride ends there. If the captain stops or the vehicle breaks down, you pay only up to the last checkpoint reached.' },
       { sel:'#road-tags', title:'How’s this road?', text:'Tag what you see as you ride. It helps the next rider pick a route.' },
+      { sel:'#end-early-btn', title:'The ride ends by itself', text:'When you reach your drop, the ride completes on its own. Ride ended early? Tap here: if it was your choice you pay the full fare; if the captain stopped or the vehicle broke down, only up to the last checkpoint.' },
     ],
     safety: [
       { sel:'#sos-btn', title:'Silent SOS', text:'Sends a silent text or video alert. Location is shared only when you press it.' },

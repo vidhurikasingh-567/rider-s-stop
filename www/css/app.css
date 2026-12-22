@@ -773,3 +773,21 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 .report-box[hidden]{ display:none; }
 .report-box p{ margin:0 0 10px; font-size:13px; color:var(--ink); }
 .report-box .sim-btn{ background:var(--warn); color:#fff; }
+
+/* ============ ride ends by itself at the drop ============ */
+.ride-end-nav{ display:block; }
+.ride-end-row{ display:flex; flex-direction:column; align-items:stretch; gap:2px; }
+.ride-end-row[hidden]{ display:none; }
+.ride-end-row .explain-line{ margin:0 !important; text-align:center; }
+.early-link{ margin-top:2px; padding:8px; color:var(--warn); text-decoration:underline; text-underline-offset:3px; }
+.drop-banner{ position:relative; display:flex; align-items:center; gap:12px; padding:12px 14px 16px; border-radius:14px; background:var(--good-soft); color:var(--ink); overflow:hidden; }
+.drop-banner[hidden]{ display:none; }
+.drop-banner .rb-ic{ color:var(--good); font-size:22px; display:flex; }
+.drop-banner strong{ display:block; font-size:15px; }
+.drop-banner small{ display:block; font-size:12.5px; color:var(--ink-soft); }
+.drop-bar{ position:absolute; left:0; right:0; bottom:0; height:4px; background:transparent; }
+.drop-bar span{ display:block; height:100%; width:0; background:var(--good); }
+.fee-sos{ display:block; margin-top:8px; border:none; border-radius:10px; padding:9px 12px; background:#DC2626; color:#fff; font:700 13.5px/1 inherit; font-family:inherit; cursor:pointer; }
+.ride-summary{ margin-bottom:12px; }
+.ride-summary[hidden]{ display:none; }
+.ride-summary .rs-title{ font-size:15px; }

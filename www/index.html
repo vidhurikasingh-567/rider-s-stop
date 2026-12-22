@@ -402,7 +402,7 @@
       <svg class="icon" viewBox="0 0 24 24"><use href="#i-spark"/></svg>
       <div>
         <strong>How checkpoints protect you</strong>
-        <p>The amount under each checkpoint is what you pay if the ride ends there. If the captain stops the ride or the vehicle breaks down mid-way, you pay only up to the last checkpoint you reached, not the full fare. This stops riders being dropped half-way.</p>
+        <p>The amount under each checkpoint is what you pay if the ride ends there. If the captain stops the ride or the vehicle breaks down mid-way, you pay only up to the last checkpoint you reached, not the full fare. This stops riders being dropped half-way. Getting out early by your own choice? Then you pay the full fare, because the captain was ready to take you all the way.</p>
         <p id="cp-explain-alerts"></p>
       </div>
     </div>
@@ -421,8 +421,16 @@
       </div>
     </div>
 
-    <div class="wizard-nav">
-      <button type="button" class="wnav-next" id="end-ride" onclick="goNext()">End ride &amp; rate</button>
+    <div class="wizard-nav ride-end-nav">
+      <div class="drop-banner" id="drop-banner" role="status" hidden>
+        <span class="rb-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg></span>
+        <span><strong id="drop-banner-title">You've arrived</strong><small id="drop-banner-sub"></small></span>
+        <span class="drop-bar" aria-hidden="true"><span id="drop-progress"></span></span>
+      </div>
+      <div class="ride-end-row" id="ride-end-row">
+        <p class="explain-line" id="auto-end-note">✦ The ride ends by itself when you reach your drop. You don't need to do anything.</p>
+        <button type="button" class="link-plain early-link" id="end-early-btn" onclick="openCancel('early')">Ride ended early?</button>
+      </div>
     </div>
   </section>
 
@@ -430,6 +438,11 @@
   <section id="rate" class="panel" style="display:none">
     <div class="panel-head">
       <h2>How was your ride?</h2>
+    </div>
+    <div class="cancel-summary ride-summary" id="ride-summary" hidden></div>
+    <div class="report-box" id="rate-report-box" hidden>
+      <p>You said you didn't feel safe. Reporting helps us check this captain and keeps them out of your suggestions.</p>
+      <button type="button" class="sim-btn" id="rate-report-btn" onclick="reportCaptain(this)">Report this captain</button>
     </div>
     <div class="rate-card">
       <div class="star-input" id="star-input" role="radiogroup" aria-label="Rate this ride">
@@ -466,15 +479,15 @@
 <div class="drawer-scrim" id="cancel-scrim" onclick="closeCancel()" hidden></div>
 <section class="safety-sheet cancel-sheet" id="cancel-sheet" aria-label="Cancel ride" hidden>
   <div class="panel-head">
-    <h2>Why are you cancelling?</h2>
+    <h2 id="cancel-title">Why are you cancelling?</h2>
     <button type="button" class="back-btn" onclick="closeCancel()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
   </div>
-  <p class="cancel-sub">Your answer helps us improve captains and routes.</p>
+  <p class="cancel-sub" id="cancel-sub">Your answer helps us improve captains and routes.</p>
   <div class="reason-list" id="reason-list" role="radiogroup" aria-label="Reason"></div>
   <textarea id="cancel-other" class="cancel-other" placeholder="Tell us what happened" maxlength="300" hidden></textarea>
   <div class="fee-note" id="fee-note"></div>
   <div class="cancel-actions">
-    <button type="button" class="cancel-ride-btn secondary" onclick="closeCancel()">Keep my ride</button>
+    <button type="button" class="cancel-ride-btn secondary" id="keep-ride-btn" onclick="closeCancel()">Keep my ride</button>
     <button type="button" class="wnav-next danger" id="confirm-cancel" onclick="confirmCancel()" disabled>Confirm cancel</button>
   </div>
 </section>

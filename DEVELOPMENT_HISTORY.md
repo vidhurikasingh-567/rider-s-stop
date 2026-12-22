@@ -276,3 +276,19 @@ Outcome: cancel ride with reasons and a fee rule; ride types limited when Women 
 gender at login (Woman / Man / Prefer not to say) shaping suggestions; emergency contacts saved on
 the phone only and named in the Safety toolkit; checkpoint amounts shown as "If the ride ends here";
 written ✦ explanations across the ride screens.
+
+## 10. Ride ends by itself, and fair charges for ending early (20:18 to 20:24)
+
+**#46 · 20:18** `[Feature]`
+> Also, how come the ride end feature is resting with the rider? The After the drop location has been reached, the ride should be ended automatically.
+
+**#47 · 20:21** `[Feature]`: questioning the proposed "Ride ended early?" option
+> So this feature is kind of injustice to the driver who was ready to take them to the final destination, isn't it?
+
+**#48 · 20:24** `[Feature]`: approving the revised plan
+> yes, build it this way
+
+Outcome: the "End ride & rate" button was removed; the ride completes on its own at the drop. A
+"Ride ended early?" option charges by reason: the rider's own choice pays the full fare; the
+captain's fault or a safety problem pays only up to the last checkpoint reached (captain's-fault
+claims marked "under review").

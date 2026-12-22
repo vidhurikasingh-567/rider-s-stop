@@ -321,7 +321,7 @@
     if (step === 'rate') renderRouteReview();
     document.getElementById('safety-fab').hidden = step !== 'ride';
     if (step !== 'ride') closeSafety();
-    if (step !== 'arriving' && step !== 'pickup') closeCancel();
+    if (!['arriving','pickup','ride'].includes(step)) closeCancel();
     const sheet = document.getElementById('sheet');
     if (sheet){ sheet.scrollTop = 0; sheet.dataset.step = step; }   // css: shorter sheet during the ride, so the map shows
     updateSheetHeight();
@@ -1154,6 +1154,8 @@
   function startRide(){
     rideStarted = true;
     rideAt = 'step-a';
+    rideReachedIdx = 0;
+    stopAutoEnd();
     renderStepper();
     goNext();
     showRideStarted();
@@ -1308,10 +1310,14 @@
     if (!rideStarted) return;
     const cp = CHECKPOINTS.find(c => c.id === id);
     if (!cp) return;
+    const idx = CHECKPOINTS.indexOf(cp);
     rideAt = id;
+    rideReachedIdx = Math.max(rideReachedIdx, idx);
     renderStepper();
     renderRidePosition();
-    document.dispatchEvent(new CustomEvent('ridecheckpoint', { detail: { id, at: cp.at, index: CHECKPOINTS.indexOf(cp) } }));
+    document.dispatchEvent(new CustomEvent('ridecheckpoint', { detail: { id, at: cp.at, index: idx } }));
+    // reaching the drop ends the ride by itself; moving back (demo taps) stops that
+    if (id === 'step-d') startAutoEnd(); else stopAutoEnd();
   }
 
   function renderRidePosition(){
@@ -1319,7 +1325,7 @@
     if (!el) return;
     const cp = CHECKPOINTS.find(c => c.id === rideAt) || CHECKPOINTS[0];
     el.textContent = rideAt === 'step-a' ? 'At pickup · ride started'
-      : rideAt === 'step-d' ? 'Reached your drop · end the ride when you’re out'
+      : rideAt === 'step-d' ? 'Reached your drop · the ride ends by itself'
       : 'At ' + cp.name + (checkpointDone[rideAt] ? ' · checked in' : ' · tap Check in');
   }
 
@@ -1388,9 +1394,45 @@
     if (!r || r.fault === 'captain') return 0;
     return arrival.done ? CANCEL_FEE : 0;
   }
-  function openCancel(){
+  // ---- ending a ride early (after it has started) ----
+  // Who pays what depends on why: the rider's own choice → full fare (the captain was ready to go on);
+  // the captain's fault or a safety problem → only up to the last checkpoint reached.
+  const EARLY_REASONS = [
+    { id:'e_plans',     label:'I changed my plans / wanted to get out here', fault:'rider' },
+    { id:'e_traffic',   label:'Stuck in traffic, so I walked the rest', fault:'rider' },
+    { id:'e_breakdown', label:'The vehicle broke down', fault:'captain' },
+    { id:'e_refused',   label:'The captain refused to go further', fault:'captain' },
+    { id:'e_money',     label:'The captain asked for extra money', fault:'captain' },
+    { id:'unsafe',      label:'I didn’t feel safe', fault:'safety' },
+    { id:'other',       label:'Other', fault:'rider' },
+  ];
+  let cancelMode = 'cancel';   // 'cancel' (before the ride) | 'early' (during the ride)
+  function reasonList(){ return cancelMode === 'early' ? EARLY_REASONS : CANCEL_REASONS; }
+
+  // furthest checkpoint the ride has reached, and what's owed if it ends there
+  let rideReachedIdx = 0;
+  function checkpointAmount(idx){
+    const total = fareFor(selectedVehicle, tripKm());
+    return [0, Math.round(total * 0.38), Math.round(total * 0.70), total][idx];
+  }
+  function earlyCharge(reasonId){
+    const r = EARLY_REASONS.find(x => x.id === reasonId);
+    const total = fareFor(selectedVehicle, tripKm());
+    if (!r || r.fault === 'rider') return { amount: total, full: true };
+    return { amount: checkpointAmount(rideReachedIdx), full: false };
+  }
+
+  function openCancel(mode){
+    cancelMode = mode === 'early' ? 'early' : 'cancel';
     cancelReason = null;
-    document.getElementById('reason-list').innerHTML = CANCEL_REASONS.map(r => `
+    const early = cancelMode === 'early';
+    document.getElementById('cancel-title').textContent = early ? 'Why did the ride end early?' : 'Why are you cancelling?';
+    document.getElementById('cancel-sub').textContent = early
+      ? 'What you pay depends on why. Pick the reason that fits.'
+      : 'Your answer helps us improve captains and routes.';
+    document.getElementById('keep-ride-btn').textContent = early ? 'Continue my ride' : 'Keep my ride';
+    document.getElementById('confirm-cancel').textContent = early ? 'End ride here' : 'Confirm cancel';
+    document.getElementById('reason-list').innerHTML = reasonList().map(r => `
       <label class="reason">
         <input type="radio" name="cancel-reason" value="${r.id}" onchange="pickCancelReason('${r.id}')">
         <span>${r.label}</span>
@@ -1419,6 +1461,28 @@
   }
   function renderFeeNote(){
     const el = document.getElementById('fee-note');
+    if (cancelMode === 'early'){
+      const r = EARLY_REASONS.find(x => x.id === cancelReason);
+      const total = fareFor(selectedVehicle, tripKm());
+      const cp = CHECKPOINTS[rideReachedIdx];
+      const upTo = '₹' + checkpointAmount(rideReachedIdx) + (rideReachedIdx ? ' (up to ' + cp.name + ')' : ' (you hadn’t passed a checkpoint yet)');
+      if (!r){
+        el.className = 'fee-note';
+        el.innerHTML = '✦ By your own choice: full fare, ₹' + total + '. If the captain stopped the ride or the vehicle broke down: only ' + escapeHtml(upTo) + '.';
+      } else if (r.fault === 'rider'){
+        el.className = 'fee-note fee';
+        el.innerHTML = '✦ You pay the full fare, ₹' + total + '. The fare was locked and the captain was ready to take you all the way.'
+          + (r.id === 'other' ? ' Tell us what happened, and we’ll review it.' : '');
+      } else if (r.fault === 'captain'){
+        el.className = 'fee-note free';
+        el.innerHTML = '✦ You pay only ' + escapeHtml(upTo) + ', not the full ₹' + total + '. Under review: the captain can respond.';
+      } else {
+        el.className = 'fee-note free';
+        el.innerHTML = '✦ You pay only ' + escapeHtml(upTo) + '. Your safety comes first. Need help right now?'
+          + '<button type="button" class="fee-sos" onclick="closeCancel(); openSafety()">Open Silent SOS</button>';
+      }
+      return;
+    }
     const r = CANCEL_REASONS.find(x => x.id === cancelReason);
     const fee = cancelFee(cancelReason);
     if (r && r.fault === 'captain'){
@@ -1434,8 +1498,9 @@
   }
   function confirmCancel(){
     if (!cancelReason) return;
-    const r = CANCEL_REASONS.find(x => x.id === cancelReason);
+    const r = reasonList().find(x => x.id === cancelReason);
     const note = cancelReason === 'other' ? document.getElementById('cancel-other').value.trim().slice(0, 200) : '';
+    if (cancelMode === 'early'){ endRideEarly(r, note); return; }
     lastCancel = { reason: r, note, fee: cancelFee(cancelReason), driver: captainForRide() };
     closeCancel();
     clearInterval(arrival.timer); arrival.timer = null;
@@ -1453,24 +1518,86 @@
     showStep(WIZARD_STEPS.indexOf('cancelled'));
   }
 
+  function endRideEarly(r, note){
+    const charge = earlyCharge(r.id);
+    const d = captainForRide();
+    lastCancel = { reason: r, note, driver: d };
+    closeCancel();
+    const cp = CHECKPOINTS[rideReachedIdx];
+    finishRide({
+      title: 'Ride ended early',
+      rows: [
+        ['Reason', note ? 'Other: ' + note : r.label],
+        ['Ended near', rideReachedIdx ? 'after ' + cp.name : 'before the first checkpoint'],
+        ['Charged', charge.amount === 0 ? 'No charge'
+          : '₹' + charge.amount + (charge.full ? ' · full fare' : ' · up to the last checkpoint'), charge.full ? 'warn' : 'good'],
+        ...(r.fault === 'captain' ? [['Status', 'Under review: the captain can respond']] : []),
+      ],
+      report: r.fault === 'safety' && !!d,
+    });
+  }
+
+  // ---- the ride ends by itself at the drop ----
+  const AUTO_END_MS = 4000;
+  let autoEndTimer = null;
+  function startAutoEnd(){
+    if (autoEndTimer) return;
+    const total = fareFor(selectedVehicle, tripKm());
+    const banner = document.getElementById('drop-banner');
+    document.getElementById('drop-banner-title').textContent = 'You’ve arrived at ' + shortPlace('to', 'your drop');
+    document.getElementById('drop-banner-sub').textContent = '₹' + total + ' · completing your ride…';
+    document.getElementById('ride-end-row').hidden = true;
+    banner.hidden = false;
+    const bar = document.getElementById('drop-progress');
+    bar.style.transition = 'none'; bar.style.width = '0%';
+    void bar.offsetWidth;
+    bar.style.transition = 'width ' + AUTO_END_MS + 'ms linear'; bar.style.width = '100%';
+    closeCancel();
+    autoEndTimer = setTimeout(() => {
+      autoEndTimer = null;
+      finishRide({
+        title: 'Ride completed',
+        rows: [['Drop', shortPlace('to', 'Drop-off')], ['Fare', '₹' + total, 'good']],
+      });
+    }, AUTO_END_MS);
+  }
+  function stopAutoEnd(){
+    clearTimeout(autoEndTimer); autoEndTimer = null;
+    const banner = document.getElementById('drop-banner');
+    if (banner) banner.hidden = true;
+    const row = document.getElementById('ride-end-row');
+    if (row) row.hidden = false;
+  }
+  function finishRide(summary){
+    stopAutoEnd();
+    const box = document.getElementById('ride-summary');
+    box.innerHTML = `<div class="rs-title"><b>${escapeHtml(summary.title)}</b></div>`
+      + summary.rows.map(([k, v, cls]) => `<div><span>${escapeHtml(k)}</span><b class="${cls || ''}">${escapeHtml(v)}</b></div>`).join('');
+    box.hidden = false;
+    const rep = document.getElementById('rate-report-box');
+    rep.hidden = !summary.report;
+    const btn = document.getElementById('rate-report-btn');
+    btn.disabled = false; btn.textContent = 'Report this captain';
+    showStep(WIZARD_STEPS.indexOf('rate'));
+  }
+
   // Reported captains are kept on this phone and never suggested again.
   function reportedIds(){
     try{ return JSON.parse(localStorage.getItem('ridersStopReported') || '[]'); }catch(e){ return []; }
   }
   function isReported(d){ return !!d && reportedIds().includes(d.id || d.name); }
-  function reportCaptain(){
+  function reportCaptain(btnEl){
     const d = lastCancel && lastCancel.driver;
     if (!d) return;
     const ids = reportedIds();
     const key = d.id || d.name;
     if (!ids.includes(key)) ids.push(key);
     try{ localStorage.setItem('ridersStopReported', JSON.stringify(ids)); }catch(e){}
-    const btn = document.getElementById('report-btn');
+    const btn = btnEl || document.getElementById('report-btn');
     btn.disabled = true;
     btn.textContent = 'Reported ✓ · you won’t be matched with ' + d.name.split(' ')[0] + ' again';
     renderDriverChoice(); renderNearbyDrivers();
-  }
-  // Same trip, new captain: back to the Drivers step with a fresh offer.
+  }  // Same trip, new captain: back to the Drivers step with a fresh offer.
   function rebookDriver(){
     resetRideState();
     showStep(WIZARD_STEPS.indexOf('drivers'));
@@ -1499,6 +1626,10 @@
     checkpointDone['step-c'] = false;
     rideTags.clear();
     rideAt = 'step-a';
+    rideReachedIdx = 0;
+    stopAutoEnd();
+    document.getElementById('ride-summary').hidden = true;
+    document.getElementById('rate-report-box').hidden = true;
     renderStepper();
     closeSafety();
     closeCancel();
