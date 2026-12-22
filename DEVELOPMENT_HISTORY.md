@@ -292,3 +292,19 @@ Outcome: the "End ride & rate" button was removed; the ride completes on its own
 "Ride ended early?" option charges by reason: the rider's own choice pays the full fare; the
 captain's fault or a safety problem pays only up to the last checkpoint reached (captain's-fault
 claims marked "under review").
+
+## 11. Place search down: making the OpenStreetMap search dependable (21:50 to 21:54)
+
+**#49 · 21:50** `[Bug]`: with a screenshot of the map showing "Couldn't find the pickup place. Pick it from the suggestions or tap the map."
+> why is this showing
+
+**#50 · 21:54** `[Maps]`
+> why not live map
+
+**#51 · 21:54** `[Maps]` `[Bug]`
+> fix openstreet maps
+
+Outcome: the free Photon search server had stopped responding. Place search now falls back to
+saved points for the demo places, then OpenStreetMap's Nominatim; Photon gets 5 seconds and is
+skipped for 2 minutes after a failure; the message now says when search isn't responding instead
+of "Couldn't find".

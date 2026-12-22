@@ -1,6 +1,7 @@
 // Live map with OpenStreetMap services: free, no API key, no card.
 //   Map display:   MapLibre GL JS (bundled in vendor/maplibre) + OpenFreeMap styles
-//   Place search:  Photon (search as you type, and "address of this point")
+//   Place search:  Photon (search as you type, and "address of this point"); if it is down,
+//                  saved demo places and OpenStreetMap's Nominatim (one-off lookups only)
 //   Routes:        Valhalla (up to 3 routes, distance, estimated time)
 // Also: live GPS position, tap / drag to pick, distance-based fares (app.js).
 // If the map is switched off in www/js/config.js, or can't load (offline, no WebGL),
@@ -202,17 +203,67 @@
     return !REGION || String((f.properties && f.properties.countrycode) || '').toUpperCase() === REGION;
   }
 
+  // Photon is a free public server with no uptime promise: give it 5 seconds, and after a
+  // failure skip it for 2 minutes so the app stays quick while it's down.
+  const PHOTON_TIMEOUT_MS = 5000, PHOTON_RETRY_MS = 120000;
+  let photonDownUntil = 0;
+
   async function photonSearch(q, signal, limit){
+    if (Date.now() < photonDownUntil) throw new Error('search unavailable');
     const near = S.gps.last || toLL(S.map.getCenter());
     const url = M.searchUrl.replace(/\/+$/, '') + '/api/?q=' + encodeURIComponent(q) + '&limit=' + (limit || 8) + '&lang=en'
       + (near ? '&lat=' + near.lat.toFixed(5) + '&lon=' + near.lng.toFixed(5) : '')
       + (REGION_BBOX ? '&bbox=' + REGION_BBOX : '');
-    const res = await fetch(url, { signal });
-    if (!res.ok) throw new Error('search ' + res.status);
-    const data = await res.json();
-    return (data.features || []).filter(inRegion);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PHOTON_TIMEOUT_MS);
+    const onOuterAbort = () => ctrl.abort();
+    if (signal) signal.addEventListener('abort', onOuterAbort);
+    try{
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('search ' + res.status);
+      const data = await res.json();
+      return (data.features || []).filter(inRegion);
+    }catch(e){
+      if (signal && signal.aborted) throw e;           // the rider typed more: not a failure
+      photonDownUntil = Date.now() + PHOTON_RETRY_MS;
+      throw new Error('search unavailable');
+    }finally{
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onOuterAbort);
+    }
   }
 
+  // Backup: OpenStreetMap's own search (Nominatim). Its rules allow one-off lookups but not
+  // search-as-you-type, so it's used only to resolve a typed place when routes are needed.
+  async function nominatimSearch(q){
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=' + encodeURIComponent(q)
+      + (REGION ? '&countrycodes=' + REGION.toLowerCase() : '');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try{
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('nominatim ' + res.status);
+      const r = (await res.json())[0];
+      return r ? { lat: Number(r.lat), lng: Number(r.lon) } : null;
+    }catch(e){ throw new Error('search unavailable'); }
+    finally{ clearTimeout(timer); }
+  }
+
+  // The demo's suggested places, with fixed points (approximate), so the default trip works
+  // even when no search service answers.
+  const KNOWN_PLACES = {
+    'whitefield metro station':  { lat:12.9957, lng:77.7575 },
+    'hsr layout, sector 2':      { lat:12.9105, lng:77.6450 },
+    'indiranagar 100 feet road': { lat:12.9719, lng:77.6412 },
+    'koramangala 5th block':     { lat:12.9352, lng:77.6146 },
+    'mg road metro station':     { lat:12.9755, lng:77.6068 },
+    'electronic city phase 1':   { lat:12.8452, lng:77.6602 },
+    'marathahalli bridge':       { lat:12.9562, lng:77.7010 },
+    'btm layout 2nd stage':      { lat:12.9166, lng:77.6101 },
+    'jayanagar 4th block':       { lat:12.9293, lng:77.5826 },
+    'sarjapur road':             { lat:12.9105, lng:77.6852 },
+  };
+  function knownPlace(text){ return KNOWN_PLACES[String(text).trim().toLowerCase()] || null; }
   // Called by app.js renderLocSuggest() while the live map is running.
   function suggest(inputId, suggestId){
     const input = $(inputId), box = $(suggestId);
@@ -246,33 +297,72 @@
       }catch(e){
         if (e && e.name === 'AbortError') return;
         console.warn('Place search failed', e);
-        box.classList.remove('show');
+        offlineSuggest(inputId, suggestId, q);
       }
     }, 300);
     return true;
   }
 
+  // Street address for a tapped / dragged / GPS point: Photon, else Nominatim (one lookup per tap).
   async function addressFor(ll){
+    if (Date.now() >= photonDownUntil){
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), PHOTON_TIMEOUT_MS);
+      try{
+        const res = await fetch(M.searchUrl.replace(/\/+$/, '') + '/reverse?lat=' + ll.lat + '&lon=' + ll.lng + '&lang=en', { signal: ctrl.signal });
+        if (res.ok){
+          const f = ((await res.json()).features || [])[0];
+          if (!f) return null;
+          const p = f.properties || {};
+          const first = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
+          return uniq([first, p.locality || p.district, p.city || p.county]).join(', ') || null;
+        }
+      }catch(e){ photonDownUntil = Date.now() + PHOTON_RETRY_MS; }
+      finally{ clearTimeout(timer); }
+    }
     try{
-      const res = await fetch(M.searchUrl.replace(/\/+$/, '') + '/reverse?lat=' + ll.lat + '&lon=' + ll.lng + '&lang=en');
+      const res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=en&lat=' + ll.lat + '&lon=' + ll.lng);
       if (!res.ok) return null;
-      const f = ((await res.json()).features || [])[0];
-      if (!f) return null;
-      const p = f.properties || {};
-      const first = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
-      return uniq([first, p.locality || p.district, p.city || p.county]).join(', ') || null;
+      const r = await res.json();
+      const a = r.address || {};
+      const first = r.name || [a.house_number, a.road].filter(Boolean).join(' ');
+      return uniq([first, a.suburb || a.neighbourhood || a.city_district, a.city || a.town || a.county]).join(', ') || null;
     }catch(e){ return null; }
   }
+  // When search is down, suggest the built-in places that match (picked ones have fixed points).
+  function offlineSuggest(inputId, suggestId, q){
+    const box = $(suggestId);
+    const ql = q.toLowerCase();
+    const names = (typeof LOCATIONS !== 'undefined' ? LOCATIONS : Object.keys(KNOWN_PLACES)).filter(n => n.toLowerCase().includes(ql));
+    if (!names.length || document.activeElement !== $(inputId)){ box.classList.remove('show'); box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="loc-note">Place search is slow right now · showing saved places</div>'
+      + names.map(n => `<button type="button"><span class="loc-main">${esc(n)}</span></button>`).join('');
+    box.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('mousedown', ev => ev.preventDefault());
+      btn.addEventListener('click', () => {
+        box.classList.remove('show');
+        const name = btn.textContent;
+        const ll = knownPlace(name);
+        if (ll) setPoint(inputId, ll, name); else { $(inputId).value = name; updateMapLabels(); scheduleRoutes(0); }
+        if (inputId === 'from') setTapTarget('to');
+      });
+    });
+    box.classList.add('show');
+  }
 
+  // Returns { ll } when found, { ll:null } when the services answered with no match,
+  // or { unreachable:true } when no search service answered.
   async function geocode(text){
+    const known = knownPlace(text);
+    if (known) return { ll: known };
     try{
       const f = (await photonSearch(text, undefined, 3))[0];
-      if (!f) return null;
-      const [lng, lat] = f.geometry.coordinates;
-      return { lat, lng };
-    }catch(e){ return null; }
+      if (f){ const [lng, lat] = f.geometry.coordinates; return { ll: { lat, lng } }; }
+      return { ll: null };
+    }catch(e){ /* Photon down: try the backup */ }
+    try{ return { ll: await nominatimSearch(text) }; }
+    catch(e){ return { unreachable: true }; }
   }
-
   // ---------------------------------------------------------------- points + markers
   function setPoint(which, ll, label){
     S[which].location = ll;
@@ -311,12 +401,12 @@
     if (S[which].location) return S[which].location;
     const text = $(which).value.trim();
     if (!text) return null;
-    const ll = await geocode(text);
-    if (ll && !S[which].location && $(which).value.trim() === text){
-      S[which].location = ll;
-      placeMarker(which, ll);
+    const g = await geocode(text);
+    if (g.ll && !S[which].location && $(which).value.trim() === text){
+      S[which].location = g.ll;
+      placeMarker(which, g.ll);
     }
-    return ll;
+    return g.ll || (g.unreachable ? 'unreachable' : null);
   }
 
   async function computeRoutes(){
@@ -327,6 +417,10 @@
 
     const [o, d] = await Promise.all([resolvePoint('from'), resolvePoint('to')]);
     if (seq !== S.routeSeq) return;
+    if (o === 'unreachable' || d === 'unreachable'){
+      setStatus('Place search isn\'t responding right now. Tap the map to set your ' + (o === 'unreachable' ? 'pickup' : 'drop') + ', or pick a saved place.', 'warn');
+      return;
+    }
     if (!o || !d){
       setStatus('Couldn\'t find ' + (!o ? 'the pickup' : 'the drop') + ' place. Pick it from the suggestions or tap the map.', 'warn');
       return;
