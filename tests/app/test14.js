@@ -1,0 +1,22 @@
+const { JSDOM, VirtualConsole } = require('jsdom'); const fs = require('fs'), path = require('path');
+const root = process.argv[2]; const read = p => fs.readFileSync(path.join(root, p), 'utf8');
+const errors = []; const vc = new VirtualConsole(); vc.on('jsdomError', e => errors.push(e.message));
+let html = read('index.html');
+for (const s of ['js/theme.js','vendor/capacitor.js','js/config.js','js/backend.js','js/picks.js','js/app.js','js/guide.js','js/native.js']) html = html.replace(`<script src="${s}"></script>`, '<script>' + read(s) + '</script>');
+html = html.replace('<script src="js/maps.js"></script>', '');
+const dom = new JSDOM(html, { runScripts:'dangerously', virtualConsole:vc, url:'http://localhost:8080/', pretendToBeVisual:true, beforeParse(w){ w.scrollTo=()=>{}; w.Element.prototype.scrollIntoView=function(){}; w.matchMedia=()=>({matches:false,addEventListener(){},addListener(){}}); w.localStorage.setItem('ridersStopGuide', JSON.stringify({plan:1})); } });
+const w = dom.window, d = w.document; const step = () => w.eval('WIZARD_STEPS[currentStep]'); let pass = 0, fail = 0;
+const check = (n, ok, info) => { ok ? pass++ : fail++; console.log((ok ? 'PASS  ' : 'FAIL  ') + n + (ok ? '' : '  →  ' + JSON.stringify(info))); };
+setTimeout(() => {
+  check('[no map] boxes start empty', d.getElementById('from').value === '' && d.getElementById('to').value === '');
+  check('[no map] "Choose ride" looks unavailable', d.getElementById('plan-next').getAttribute('aria-disabled') === 'true');
+  w.goNext(); check('[no map] blocked with empty pickup + message + focus', step() === 'plan' && /pickup/.test(d.getElementById('map-status').textContent) && d.activeElement.id === 'from', d.getElementById('map-status').textContent);
+  d.getElementById('from').value = 'Koramangala 5th Block'; d.getElementById('from').dispatchEvent(new w.Event('input'));
+  w.goNext(); check('[no map] blocked with empty destination', step() === 'plan' && /destination/.test(d.getElementById('map-status').textContent) && d.activeElement.id === 'to');
+  d.getElementById('to').value = 'MG Road Metro Station'; d.getElementById('to').dispatchEvent(new w.Event('input'));
+  check('[no map] both filled → available', d.getElementById('plan-next').getAttribute('aria-disabled') === 'false');
+  w.goNext(); check('[no map] proceeds to ride choice', step() === 'vehicle', step());
+  check('[demo label] "Demo Login – Not real authentication" shown on the sign-in card', !d.getElementById('demo-login-note').hidden && d.getElementById('demo-login-note').textContent === 'Demo Login – Not real authentication');
+  check('[no map] no script errors', errors.length === 0, errors);
+  console.log(pass + '/' + (pass + fail) + ' passed'); process.exit(fail ? 1 : 0);
+}, 300);

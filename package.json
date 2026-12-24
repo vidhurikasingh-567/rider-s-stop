@@ -11,7 +11,11 @@
     "build:debug": "npm run sync && cd android && .\\gradlew.bat assembleDebug",
     "build:release": "npm run sync && cd android && .\\gradlew.bat assembleRelease",
     "build:bundle": "npm run sync && cd android && .\\gradlew.bat bundleRelease",
-    "deploy:web": "firebase deploy --only hosting"
+    "deploy:web": "firebase deploy --only hosting",
+    "test": "npm run test:app && npm run test:worker",
+    "test:app": "node tests/run-app-tests.js",
+    "test:worker": "npm --prefix worker test",
+    "test:live": "node tests/run-app-tests.js --live"
   },
   "keywords": [],
   "author": "",
@@ -29,6 +33,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
-    "firebase-tools": "^16.0.1"
+    "firebase-tools": "^16.0.1",
+    "jsdom": "^31.3.0"
   }
 }
