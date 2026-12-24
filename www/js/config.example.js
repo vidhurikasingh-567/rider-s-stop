@@ -11,8 +11,13 @@ window.RIDERS_STOP_CONFIG = {
     // Map look (MapLibre style JSON). OpenFreeMap: liberty, bright, positron, dark, fiord.
     styleLight: 'https://tiles.openfreemap.org/styles/liberty',
     styleDark:  'https://tiles.openfreemap.org/styles/dark',
-    // Place search + "address of this point" (Photon, OpenStreetMap data)
+    // Place search + "address of this point" (Photon, OpenStreetMap data). With
+    // searchProxyUrl set, Photon is only the backup for search as you type.
     searchUrl:  'https://photon.komoot.io',
+    // Main place search: Geoapify autocomplete through your own Cloudflare Worker (worker/).
+    // This is the Worker's public address, NOT a key: the Geoapify key lives only in the
+    // Worker's encrypted secrets. Leave '' to keep Photon as the main search.
+    searchProxyUrl: '',   // e.g. 'https://riders-stop-search.<your-subdomain>.workers.dev'
     // Routes, alternatives, distance and time (Valhalla, OpenStreetMap data)
     routingUrl: 'https://valhalla1.openstreetmap.de',
   },

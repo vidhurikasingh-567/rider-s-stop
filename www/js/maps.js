@@ -1,7 +1,10 @@
 // Live map with OpenStreetMap services: free, no API key, no card.
 //   Map display:   MapLibre GL JS (bundled in vendor/maplibre) + OpenFreeMap styles
-//   Place search:  Photon (search as you type, and "address of this point"); if it is down,
-//                  saved demo places and OpenStreetMap's Nominatim (one-off lookups only)
+//   Place search:  Geoapify autocomplete through the Rider's Stop Worker (worker/, key kept
+//                  on the server) when searchProxyUrl is set; Photon as the backup (or the
+//                  main search without the Worker); recent + saved places on the phone;
+//                  OpenStreetMap's Nominatim for one-off lookups only. Photon / Nominatim
+//                  also give the address of a tapped point.
 //   Routes:        Valhalla (up to 3 routes, distance, estimated time)
 // Also: live GPS position, tap / drag to pick, distance-based fares (app.js).
 // If the map is switched off in www/js/config.js, or can't load (offline, no WebGL),
@@ -26,6 +29,16 @@
     statusEl.hidden = !msg;
   }
 
+  // On-phone search data: recent places (name + point, at most 10), a 24-hour cache of
+  // search answers, and today's request counts (numbers only). The menu can clear them.
+  const RECENT_KEY = 'ridersStopRecentPlaces', SEARCH_CACHE_KEY = 'ridersStopSearchCache', USAGE_KEY = 'ridersStopSearchUsage';
+  function readStore(k, d){ try{ const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; }catch(e){ return d; } }
+  function writeStore(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ /* storage full / blocked */ } }
+  window.clearRecentSearches = () => {
+    try{ localStorage.removeItem(RECENT_KEY); localStorage.removeItem(SEARCH_CACHE_KEY); }catch(e){}
+  };
+  window.searchUsageToday = () => readStore(USAGE_KEY, {});
+
   if (!M.enabled){
     setStatus('Live map is switched off (www/js/config.js).', 'info');
     return;
@@ -37,11 +50,14 @@
 
   const S = {
     live: false, lib: null, map: null,
-    from: { location: null }, to: { location: null },
+    // location is set only by an explicit choice: a picked suggestion, a tap / drag / GPS pin,
+    // or a demo saved place. picked: the label you chose; provider: where the place came from
+    // (geoapify / photon / map / saved), for the data attribution.
+    from: { location: null, picked: null, provider: null }, to: { location: null, picked: null, provider: null },
     tapTarget: 'from',
     markers: { from: null, to: null },
     routes: [],
-    suggestTimer: null, suggestAbort: null,
+    suggestTimer: null, suggestAbort: null, suggestSeq: 0,
     routeTimer: null, routeSeq: 0,
     gps: { allowed: false, watchId: null, last: null, accuracy: 30, marker: null, waiters: [] },
   };
@@ -107,12 +123,13 @@
     S.map.on('click', onMapClick);
 
     S.live = true;
-    window.liveMaps = { suggest };
+    window.liveMaps = { suggest, confirmTrip, tripReady };
     $('use-my-location').hidden = false;
     $('map-tap-row').hidden = false;
     $('night-note-text').textContent = 'Night trip · check rider reviews';
     setStatus('');
     wireControls();
+    updateMapLabels();   // app.js: "Choose ride" now follows the map's chosen places
 
     // keep showing your position if you allowed location before (never asks on open)
     hasLocationPermission().then(ok => { if (ok && S.live){ S.gps.allowed = true; startWatch(); } });
@@ -140,7 +157,7 @@
 
     ['from', 'to'].forEach(which => {
       const input = $(which);
-      input.addEventListener('input', () => { S[which].location = null; });   // typed text replaces a picked place
+      input.addEventListener('input', () => { S[which].location = null; S[which].picked = null; S[which].provider = null; updatePlaceAttribution(); updateMapLabels(); });   // typed text replaces a picked place
       input.addEventListener('change', () => scheduleRoutes(400));            // fires when you leave the box
       input.addEventListener('focus', () => setTapTarget(which));
     });
@@ -158,6 +175,7 @@
     ['from', 'to'].forEach(which => {
       if (!S[which].location) return;
       S[which].location = null;
+      S[which].picked = null; S[which].provider = null;
       if (S.markers[which]){ S.markers[which].remove(); S.markers[which] = null; }
       $(which).value = '';   // a point picked in the old state doesn't belong to the new one
     });
@@ -211,7 +229,22 @@
     pinAt(S.tapTarget, toLL(e.lngLat), true);
   }
 
-  // ---------------------------------------------------------------- place search (Photon)
+  // ---------------------------------------------------------------- place search
+  // Order: recent + saved places on this phone → Geoapify through our Worker (searchProxyUrl,
+  // key kept on the server) → Photon (best-effort backup) → saved places with an offline /
+  // retry message. Without searchProxyUrl, Photon is the main search, as before.
+  const PROXY = String(M.searchProxyUrl || '').replace(/\/+$/, '');
+  const MIN_CHARS = 2, DEBOUNCE_MS = 400, SHOW = 5;
+  const PROXY_TIMEOUT_MS = 6000;                 // the Worker itself gives Geoapify 4 s
+  const CACHE_TTL_MS = 24 * 3600e3, CACHE_MAX = 60, RECENT_MAX = 10;
+  // Required credits (Geoapify free plan: a follow-link near the results; OpenStreetMap: always).
+  // They're kept with every cached / saved place and shown wherever those places are reused.
+  const ATTR_GEOAPIFY = 'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+  const ATTR_OSM = 'Place data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+  const attributionFor = providers => providers.includes('geoapify') ? ATTR_GEOAPIFY
+    : providers.some(p => p === 'photon' || p === 'map' || !p) ? ATTR_OSM : '';
+  const proxyState = { downUntil: 0, off: false, fails: 0 };
+
   function photonLabel(p){
     const main = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || p.state || 'Unnamed place';
     const sub = uniq([p.name ? p.street : null, p.locality, p.district, p.city, p.county, p.state])
@@ -228,21 +261,168 @@
     return [s.b[0] - p, s.b[1] - p, s.b[2] + p, s.b[3] + p].map(v => v.toFixed(2)).join(',');
   }
   function inState(f){ return typeof inChosenState !== 'function' || inChosenState(f.properties && f.properties.state); }
+  // a result's state: keep it if it's the chosen state, or a name we don't recognise
+  function stateOk(name){
+    if (!name || typeof inChosenState !== 'function') return true;
+    if (typeof findState === 'function' && !findState(name)) return true;
+    return inChosenState(name);
+  }
+  const stateName = () => { const s = chosenState(); return s ? s.n : ''; };
 
   function inRegion(f){
     return !REGION || String((f.properties && f.properties.countrycode) || '').toUpperCase() === REGION;
   }
 
-  // Photon is a free public server with no uptime promise: give it 5 seconds, and after a
-  // failure skip it for 2 minutes so the app stays quick while it's down.
-  const PHOTON_TIMEOUT_MS = 5000, PHOTON_RETRY_MS = 120000;
-  let photonDownUntil = 0;
+  // ---- on-phone storage: recent places, a 24-hour answer cache, daily counts (no places)
+  const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const searchKey = q => stateName() + '|' + norm(q);
+  const labelOf = it => it.sub ? it.main + ', ' + it.sub.split(', ')[0] : it.main;
 
-  async function photonSearch(q, signal, limit){
-    if (Date.now() < photonDownUntil) throw new Error('search unavailable');
+  function cacheGet(key){
+    const e = readStore(SEARCH_CACHE_KEY, {})[key];
+    return e && Date.now() - e.t < CACHE_TTL_MS && Array.isArray(e.items) ? e : null;
+  }
+  function cachePut(key, items, src){
+    const c = readStore(SEARCH_CACHE_KEY, {});
+    c[key] = { t: Date.now(), src, items: items.map(it => ({ main: it.main, sub: it.sub || '', lat: it.lat, lng: it.lng, state: it.state || '', provider: it.provider || null })) };
+    c[key].attribution = attributionFor(c[key].items.map(it => it.provider)).replace(/<[^>]+>/g, '');   // kept with the stored answer
+    const now = Date.now();
+    Object.keys(c).forEach(k => { if (!c[k] || now - c[k].t >= CACHE_TTL_MS) delete c[k]; });
+    Object.keys(c).sort((a, b) => c[b].t - c[a].t).slice(CACHE_MAX).forEach(k => delete c[k]);
+    writeStore(SEARCH_CACHE_KEY, c);
+  }
+
+  function recentPlaces(){
+    const list = readStore(RECENT_KEY, []);
+    return Array.isArray(list) ? list.filter(p => p && p.main && Number.isFinite(p.lat) && Number.isFinite(p.lng)) : [];
+  }
+  function addRecent(it){
+    const same = p => norm(p.main) === norm(it.main) && Math.abs(p.lat - it.lat) < 1e-4 && Math.abs(p.lng - it.lng) < 1e-4;
+    const list = recentPlaces().filter(p => !same(p));
+    list.unshift({ main: it.main, sub: it.sub || '', lat: it.lat, lng: it.lng, state: it.state || stateName(), provider: it.provider || null });
+    writeStore(RECENT_KEY, list.slice(0, RECENT_MAX));
+  }
+
+  function countUse(what){
+    const day = new Date().toISOString().slice(0, 10);
+    let u = readStore(USAGE_KEY, {});
+    if (!u || u.day !== day) u = { day };
+    u[what] = (u[what] || 0) + 1;
+    writeStore(USAGE_KEY, u);
+    if (what === 'proxy' && u.proxy === 300) console.warn('Place search: unusually many online searches from this phone today.');
+  }
+
+  // recent places, then the demo's saved places (fixed points), that match what's typed
+  function localMatches(q){
+    const ql = norm(q), st = stateName();
+    const recent = recentPlaces().filter(p => stateOk(p.state))
+      .filter(p => !ql || norm(p.main + ' ' + p.sub).includes(ql))
+      .map(p => Object.assign({}, p, { src: 'recent' }));
+    const names = (!st || st === 'Karnataka') && typeof LOCATIONS !== 'undefined' ? LOCATIONS : [];
+    const saved = ql ? names.filter(n => norm(n).includes(ql) && knownPlace(n))
+      .map(n => Object.assign({ main: n, sub: 'Saved place', src: 'saved', provider: 'saved' }, knownPlace(n))) : [];
+    return dedupe(recent.concat(saved)).slice(0, ql ? 3 : SHOW);
+  }
+
+  function dedupe(items){
+    const seen = new Set();
+    return items.filter(it => {
+      const k = norm(it.main) + '@' + Number(it.lat).toFixed(3) + ',' + Number(it.lng).toFixed(3);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+
+  // ---- Geoapify through the Worker
+  async function proxySearch(q, signal, force){
+    if (!PROXY || proxyState.off) throw new Error('search off');
+    if (!force && Date.now() < proxyState.downUntil) throw new Error('search paused');
+    const body = { text: placeOnly(q) };
+    const box = stateBbox();
+    if (box) body.bbox = box;
+    // your position only if you already allowed location, rounded to about 1 km
+    if (S.gps.allowed && S.gps.last){ body.lat = Math.round(S.gps.last.lat * 100) / 100; body.lon = Math.round(S.gps.last.lng * 100) / 100; }
+    const headers = { 'Content-Type': 'application/json' };
+    // real Firebase sign-in only: the demo sign-in (OTP 1234) has no token and is not authentication
+    const be = window.backend;
+    if (be && be.live && typeof be.idToken === 'function'){
+      try{ const t = await be.idToken(); if (t) headers.Authorization = 'Bearer ' + t; }catch(e){}
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PROXY_TIMEOUT_MS);
+    const onOuterAbort = () => ctrl.abort();
+    if (signal) signal.addEventListener('abort', onOuterAbort);
+    let res;
+    try{
+      countUse('proxy');
+      res = await fetch(PROXY + '/v1/autocomplete', { method: 'POST', headers, body: JSON.stringify(body), signal: ctrl.signal, credentials: 'omit' });
+    }catch(e){
+      if (signal && signal.aborted) throw e;               // the rider typed more: not a failure
+      proxyFailure();
+      countUse('proxy_error');
+      throw new Error('search unavailable');
+    }finally{
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onOuterAbort);
+    }
+    if (res.ok){
+      const data = await res.json().catch(() => null);
+      if (!data || !Array.isArray(data.results)){ proxyFailure(); throw new Error('search unavailable'); }
+      proxyState.fails = 0;
+      return dedupe(data.results.map(fromGeoapify).filter(Boolean)).slice(0, SHOW);
+    }
+    countUse('proxy_' + res.status);
+    const wait = Math.min(Number(res.headers.get('Retry-After')) || 60, 3600) * 1000;
+    if (res.status === 403) proxyState.off = true;                                  // not allowed from here
+    else if (res.status === 401) proxyState.downUntil = Date.now() + 10 * 60000;     // sign-in needed / expired
+    else if (res.status === 429 || res.status === 503) proxyState.downUntil = Date.now() + wait;   // limit / paused
+    else if (res.status >= 500) proxyFailure();
+    throw new Error('search unavailable');
+  }
+  function proxyFailure(){
+    proxyState.fails++;
+    proxyState.downUntil = Date.now() + [30, 60, 120, 300][Math.min(proxyState.fails, 4) - 1] * 1000;
+  }
+  // "Karol Bagh, New Delhi" → "Karol Bagh": a trailing state / its main city / "India" confuses
+  // Geoapify's autocomplete, and the state's area limit (bbox) already does that job.
+  function placeOnly(q){
+    const st = chosenState();
+    if (!st) return q;
+    const key = s => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z]/g, '');
+    const drop = new Set([key(st.n), 'india'].concat(st.a || []));
+    const parts = q.split(',');
+    while (parts.length > 1 && drop.has(key(parts[parts.length - 1]))) parts.pop();
+    const out = parts.join(',').trim();
+    return out.length >= 2 ? out : q;
+  }
+
+  // Second line: Geoapify's address line (street, area, city…), so places with the same name can
+  // be told apart; falls back to area, city, state, country.
+  function fromGeoapify(r){
+    const lat = Number(r && r.lat), lng = Number(r && r.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || !r.name || !stateOk(r.state)) return null;
+    const area = uniq([r.locality, r.city, r.state, r.country]).filter(x => x !== r.name).join(', ');
+    const line = r.line2 ? uniq(r.line2.split(',').map(s => s.trim())).join(', ') : '';   // "Delhi, Delhi" → "Delhi"
+    const sub = line && line !== r.name ? line : area;
+    return { main: r.name, sub, lat, lng, state: r.state || '', provider: 'geoapify' };
+  }
+
+  // ---- Photon: free public server with no uptime promise. Used gently: after a failure it's
+  // skipped for 2, then 5, then 15 minutes.
+  const PHOTON_TIMEOUT_MS = 5000, PHOTON_BACKOFF_MS = [120000, 300000, 900000];
+  let photonDownUntil = 0, photonFails = 0;
+  function photonFailed(){
+    photonFails++;
+    photonDownUntil = Date.now() + PHOTON_BACKOFF_MS[Math.min(photonFails, PHOTON_BACKOFF_MS.length) - 1];
+  }
+
+  async function photonSearch(q, signal, limit, force){
+    if (!force && Date.now() < photonDownUntil) throw new Error('search unavailable');
     const near = S.gps.last || toLL(S.map.getCenter());
     const url = M.searchUrl.replace(/\/+$/, '') + '/api/?q=' + encodeURIComponent(q) + '&limit=' + (limit || 8) + '&lang=en'
-      + (near ? '&lat=' + near.lat.toFixed(5) + '&lon=' + near.lng.toFixed(5) : '')
+      + (near ? '&lat=' + near.lat.toFixed(2) + '&lon=' + near.lng.toFixed(2) : '')
       + (stateBbox() ? '&bbox=' + stateBbox() : '');
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), PHOTON_TIMEOUT_MS);
@@ -252,38 +432,26 @@
       const res = await fetch(url, { signal: ctrl.signal });
       if (!res.ok) throw new Error('search ' + res.status);
       const data = await res.json();
+      photonFails = 0;
       return (data.features || []).filter(f => inRegion(f) && inState(f));
     }catch(e){
       if (signal && signal.aborted) throw e;           // the rider typed more: not a failure
-      photonDownUntil = Date.now() + PHOTON_RETRY_MS;
+      photonFailed();
       throw new Error('search unavailable');
     }finally{
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onOuterAbort);
     }
   }
-
-  // Backup: OpenStreetMap's own search (Nominatim). Its rules allow one-off lookups but not
-  // search-as-you-type, so it's used only to resolve a typed place when routes are needed.
-  async function nominatimSearch(q){
-    const box = stateBbox();
-    const v = box ? box.split(',') : null;   // Nominatim wants left,top,right,bottom
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=3&addressdetails=1&accept-language=en&q=' + encodeURIComponent(q)
-      + (REGION ? '&countrycodes=' + REGION.toLowerCase() : '')
-      + (v ? '&bounded=1&viewbox=' + [v[0], v[3], v[2], v[1]].join(',') : '');
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    try{
-      const res = await fetch(url, { signal: ctrl.signal });
-      if (!res.ok) throw new Error('nominatim ' + res.status);
-      const r = (await res.json()).find(x => typeof inChosenState !== 'function' || inChosenState(x.address && x.address.state));
-      return r ? { lat: Number(r.lat), lng: Number(r.lon) } : null;
-    }catch(e){ throw new Error('search unavailable'); }
-    finally{ clearTimeout(timer); }
+  function fromPhoton(f){
+    const p = f.properties || {};
+    const { main, sub } = photonLabel(p);
+    const [lng, lat] = f.geometry.coordinates;
+    return { main, sub, lat, lng, state: p.state || '', provider: 'photon' };
   }
 
-  // The demo's suggested places, with fixed points (approximate), so the default trip works
-  // even when no search service answers.
+  // The demo's saved places (Karnataka), with fixed points (approximate). Offered as "Saved"
+  // suggestions even when no search service answers; like any suggestion, they must be tapped.
   const KNOWN_PLACES = {
     'whitefield metro station':  { lat:12.9957, lng:77.7575 },
     'hsr layout, sector 2':      { lat:12.9105, lng:77.6450 },
@@ -301,47 +469,121 @@
     if (s && s.n !== 'Karnataka') return null;   // the saved places are all in Bengaluru
     return KNOWN_PLACES[String(text).trim().toLowerCase()] || null;
   }
+
+  // one online search: the Worker (Geoapify) first, Photon if it fails.
+  // → { items, src:'live'|'backup' } | { failed:true, offline } | {} when replaced by newer typing
+  async function searchOnline(q, signal, force){
+    if (PROXY && !proxyState.off){
+      try{ return { items: await proxySearch(q, signal, force), src: 'live' }; }
+      catch(e){ if (signal && signal.aborted) return {}; }
+    }
+    try{
+      const found = await photonSearch(q, signal, 8, force);
+      countUse('photon');
+      return { items: dedupe(found.map(fromPhoton)).slice(0, SHOW), src: PROXY ? 'backup' : 'live' };
+    }catch(e){
+      if (signal && signal.aborted) return {};
+      countUse('photon_error');
+      return { failed: true, offline: navigator.onLine === false };
+    }
+  }
+
+  // Draws the list under a box. view: { local, online, src, note, kind, retry }; credits follow the places shown
+  function drawSuggest(inputId, box, view){
+    const input = $(inputId);
+    const local = view.local || [];
+    const online = dedupe(local.concat(view.online || [])).slice(local.length);
+    const items = local.concat(online.map(it => Object.assign({}, it, { src: view.src === 'backup' ? 'backup' : 'live' })));
+    if (document.activeElement !== input || (!items.length && !view.note)){ box.classList.remove('show'); box.innerHTML = ''; return; }
+    const TAG = { recent: 'Recent', saved: 'Saved', backup: 'Backup search' };
+    box.innerHTML = items.map((it, i) =>
+      `<button type="button" class="loc-item" data-i="${i}"><span class="loc-main">${esc(it.main)}${TAG[it.src] ? `<span class="loc-tag">${TAG[it.src]}</span>` : ''}</span>${it.sub ? `<span class="loc-sub">${esc(it.sub)}</span>` : ''}</button>`
+    ).join('')
+      + (view.note ? `<div class="loc-note loc-${view.kind || 'info'}" role="status">${esc(view.note)}</div>` : '')
+      + (view.retry ? '<button type="button" class="loc-retry">Retry search</button>' : '')
+      + (attributionFor(items.map(it => it.provider)) ? `<div class="loc-attr">${attributionFor(items.map(it => it.provider))}</div>` : '');
+    box.querySelectorAll('button, a').forEach(b => b.addEventListener('mousedown', ev => ev.preventDefault()));   // keep the box focused until the pick
+    box.querySelectorAll('button.loc-item').forEach(b => b.addEventListener('click', () => {
+      const it = items[Number(b.dataset.i)];
+      box.classList.remove('show');
+      pickSuggestion(inputId, it);
+    }));
+    const r = box.querySelector('.loc-retry');
+    if (r) r.addEventListener('click', view.retry);
+    box.classList.add('show');
+  }
+
+  function pickSuggestion(inputId, it){
+    const label = it.src === 'saved' ? it.main : labelOf(it);
+    setPoint(inputId, { lat: it.lat, lng: it.lng }, label);   // the place's own coordinates
+    S[inputId].picked = label;
+    S[inputId].provider = it.provider || null;
+    updatePlaceAttribution();
+    addRecent(it);
+    if (inputId === 'from') setTapTarget('to');
+  }
+
   // Called by app.js renderLocSuggest() while the live map is running.
-  function suggest(inputId, suggestId){
+  function suggest(inputId, suggestId, force){
     const input = $(inputId), box = $(suggestId);
     const q = input.value.trim();
     clearTimeout(S.suggestTimer);
-    if (q.length < 3){ box.classList.remove('show'); box.innerHTML = ''; return true; }
+    if (S.suggestAbort){ S.suggestAbort.abort(); S.suggestAbort = null; }
+    const seq = ++S.suggestSeq;
+    const local = localMatches(q);
 
+    if (q.length < MIN_CHARS){ drawSuggest(inputId, box, { local }); return true; }
+    // a place you already picked, or one of the demo's saved places: nothing to look up
+    if (!force && (q === S[inputId].picked || knownPlace(q))){ drawSuggest(inputId, box, { local }); return true; }
+
+    const hit = cacheGet(searchKey(q));
+    if (hit){
+      countUse('cache');
+      drawSuggest(inputId, box, { local, online: hit.items, src: hit.src,
+        note: hit.items.length || local.length ? '' : noResults(q), kind: 'empty' });
+      return true;
+    }
+    if (navigator.onLine === false){
+      drawSuggest(inputId, box, { local, kind: 'offline', retry: () => suggest(inputId, suggestId, true),
+        note: local.length ? 'You\'re offline · showing saved places' : 'You\'re offline. Connect to the internet to search, or tap the map.' });
+      return true;
+    }
+
+    drawSuggest(inputId, box, { local, note: 'Searching…', kind: 'loading' });
     S.suggestTimer = setTimeout(async () => {
-      if (S.suggestAbort) S.suggestAbort.abort();
+      if (document.activeElement !== input) return;   // you left the box: don't spend a search
       const ctrl = S.suggestAbort = new AbortController();
-      try{
-        const found = (await photonSearch(q, ctrl.signal, 8)).slice(0, 5);
-        if (ctrl.signal.aborted || document.activeElement !== input) return;
-        if (!found.length){ box.classList.remove('show'); box.innerHTML = ''; return; }
-        box.innerHTML = found.map((f, i) => {
-          const { main, sub } = photonLabel(f.properties || {});
-          return `<button type="button" data-i="${i}"><span class="loc-main">${esc(main)}</span>${sub ? `<span class="loc-sub">${esc(sub)}</span>` : ''}</button>`;
-        }).join('');
-        box.querySelectorAll('button').forEach(b => {
-          b.addEventListener('mousedown', ev => ev.preventDefault());   // keep the box focused until the pick
-          b.addEventListener('click', () => {
-            const f = found[Number(b.dataset.i)];
-            const { main, sub } = photonLabel(f.properties || {});
-            box.classList.remove('show');
-            const [lng, lat] = f.geometry.coordinates;
-            setPoint(inputId, { lat, lng }, sub ? main + ', ' + sub.split(', ')[0] : main);
-            if (inputId === 'from') setTapTarget('to');
-          });
-        });
-        box.classList.add('show');
-      }catch(e){
-        if (e && e.name === 'AbortError') return;
-        console.warn('Place search failed', e);
-        offlineSuggest(inputId, suggestId, q);
+      const res = await searchOnline(q, ctrl.signal, force);
+      if (ctrl.signal.aborted || seq !== S.suggestSeq) return;   // newer typing took over
+      S.suggestAbort = null;
+      if (res.items){
+        if (res.items.length || res.src === 'live') cachePut(searchKey(q), res.items, res.src);
+        drawSuggest(inputId, box, { local, online: res.items, src: res.src,
+          note: res.items.length || local.length ? '' : noResults(q), kind: 'empty' });
+      } else if (res.failed){
+        const msg = res.offline
+          ? (local.length ? 'You\'re offline · showing saved places' : 'You\'re offline. Connect to the internet to search, or tap the map.')
+          : (local.length ? 'Place search isn\'t responding · showing saved places' : 'Place search isn\'t responding right now. Try again, or tap the map.');
+        drawSuggest(inputId, box, { local, note: msg, kind: res.offline ? 'offline' : 'error', retry: () => suggest(inputId, suggestId, true) });
       }
-    }, 300);
+    }, force ? 0 : DEBOUNCE_MS);
     return true;
   }
+  function noResults(q){
+    const st = stateName();
+    return 'No places found for "' + q + '"' + (st ? ' in ' + st : '') + '. Check the spelling, or tap the map.';
+  }
 
-  // Street address for a tapped / dragged / GPS point: Photon, else Nominatim (one lookup per tap).
+  // Street address for a tapped / dragged / GPS point: Photon, else Nominatim (one lookup per
+  // tap). Remembered for this session only (no location history is saved).
+  const addressMemo = new Map();
   async function addressFor(ll){
+    const key = ll.lat.toFixed(4) + ',' + ll.lng.toFixed(4);
+    if (addressMemo.has(key)){ const m = addressMemo.get(key); S.lastState = m.state; return m.addr; }
+    const remember = (addr, state) => {
+      if (addr){ addressMemo.set(key, { addr, state }); if (addressMemo.size > 30) addressMemo.delete(addressMemo.keys().next().value); }
+      return addr;
+    };
     if (Date.now() >= photonDownUntil){
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), PHOTON_TIMEOUT_MS);
@@ -349,60 +591,31 @@
         const res = await fetch(M.searchUrl.replace(/\/+$/, '') + '/reverse?lat=' + ll.lat + '&lon=' + ll.lng + '&lang=en', { signal: ctrl.signal });
         if (res.ok){
           const f = ((await res.json()).features || [])[0];
+          photonFails = 0;
           if (!f) return null;
           const p = f.properties || {};
           S.lastState = p.state || null;
           const first = p.name || [p.housenumber, p.street].filter(Boolean).join(' ');
-          return uniq([first, p.locality || p.district, p.city || p.county]).join(', ') || null;
+          return remember(uniq([first, p.locality || p.district, p.city || p.county]).join(', ') || null, S.lastState);
         }
-      }catch(e){ photonDownUntil = Date.now() + PHOTON_RETRY_MS; }
+        photonFailed();
+      }catch(e){ photonFailed(); }
       finally{ clearTimeout(timer); }
     }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
     try{
-      const res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=en&lat=' + ll.lat + '&lon=' + ll.lng);
+      const res = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&accept-language=en&lat=' + ll.lat + '&lon=' + ll.lng, { signal: ctrl.signal });
       if (!res.ok) return null;
       const r = await res.json();
       const a = r.address || {};
       S.lastState = a.state || null;
       const first = r.name || [a.house_number, a.road].filter(Boolean).join(' ');
-      return uniq([first, a.suburb || a.neighbourhood || a.city_district, a.city || a.town || a.county]).join(', ') || null;
+      return remember(uniq([first, a.suburb || a.neighbourhood || a.city_district, a.city || a.town || a.county]).join(', ') || null, S.lastState);
     }catch(e){ return null; }
-  }
-  // When search is down, suggest the built-in places that match (picked ones have fixed points).
-  function offlineSuggest(inputId, suggestId, q){
-    const box = $(suggestId);
-    const ql = q.toLowerCase();
-    const inKarnataka = !chosenState() || chosenState().n === 'Karnataka';
-    const names = inKarnataka ? (typeof LOCATIONS !== 'undefined' ? LOCATIONS : Object.keys(KNOWN_PLACES)).filter(n => n.toLowerCase().includes(ql)) : [];
-    if (!names.length || document.activeElement !== $(inputId)){ box.classList.remove('show'); box.innerHTML = ''; return; }
-    box.innerHTML = '<div class="loc-note">Place search is slow right now · showing saved places</div>'
-      + names.map(n => `<button type="button"><span class="loc-main">${esc(n)}</span></button>`).join('');
-    box.querySelectorAll('button').forEach(btn => {
-      btn.addEventListener('mousedown', ev => ev.preventDefault());
-      btn.addEventListener('click', () => {
-        box.classList.remove('show');
-        const name = btn.textContent;
-        const ll = knownPlace(name);
-        if (ll) setPoint(inputId, ll, name); else { $(inputId).value = name; updateMapLabels(); scheduleRoutes(0); }
-        if (inputId === 'from') setTapTarget('to');
-      });
-    });
-    box.classList.add('show');
+    finally{ clearTimeout(timer); }
   }
 
-  // Returns { ll } when found, { ll:null } when the services answered with no match,
-  // or { unreachable:true } when no search service answered.
-  async function geocode(text){
-    const known = knownPlace(text);
-    if (known) return { ll: known };
-    try{
-      const f = (await photonSearch(text, undefined, 3))[0];
-      if (f){ const [lng, lat] = f.geometry.coordinates; return { ll: { lat, lng } }; }
-      return { ll: null };
-    }catch(e){ /* Photon down: try the backup */ }
-    try{ return { ll: await nominatimSearch(text) }; }
-    catch(e){ return { unreachable: true }; }
-  }
   // ---------------------------------------------------------------- points + markers
   function setPoint(which, ll, label){
     S[which].location = ll;
@@ -415,11 +628,23 @@
   // Tap, drag or GPS: set the point now, then fill in the street address.
   async function pinAt(which, ll, fromTap){
     setPoint(which, ll, 'Pinned location');
+    S[which].provider = 'map';
+    updatePlaceAttribution();
     if (fromTap && which === 'from') setTapTarget('to');
     S.lastState = null;
     const addr = await addressFor(ll);
     if (addr && S[which].location === ll){ $(which).value = addr; updateMapLabels(); }
     if (S.lastState && typeof setRiderState === 'function' && !localStorage.getItem('ridersStopState')) setRiderState(S.lastState, true);
+  }
+
+  // credit under the place boxes while a chosen place came from Geoapify (also when reused
+  // from the recent list or the cache)
+  function updatePlaceAttribution(){
+    const el = $('place-attr');
+    if (!el) return;
+    const on = ['from', 'to'].some(w => S[w].provider === 'geoapify');
+    if (on && !el.innerHTML) el.innerHTML = ATTR_GEOAPIFY;
+    el.hidden = !on;
   }
 
   function placeMarker(which, ll){
@@ -438,35 +663,52 @@
     S.routeTimer = setTimeout(computeRoutes, delay);
   }
 
-  // A typed place that wasn't picked from the list is looked up first.
-  async function resolvePoint(which){
+  // Routes use confirmed points only: a place you picked from the list (recent and saved places
+  // included) or a tap / drag / GPS pin. Typed text is never guessed or accepted by itself.
+  function resolvePoint(which){
     if (S[which].location) return S[which].location;
-    const text = $(which).value.trim();
-    if (!text) return null;
-    const g = await geocode(text);
-    if (g.ll && !S[which].location && $(which).value.trim() === text){
-      S[which].location = g.ll;
-      placeMarker(which, g.ll);
-    }
-    return g.ll || (g.unreachable ? 'unreachable' : null);
+    return $(which).value.trim() ? 'unconfirmed' : null;
+  }
+  const unconfirmed = () => ['from', 'to'].filter(w => resolvePoint(w) === 'unconfirmed');
+  // both places chosen: app.js shows "Choose ride" as available only then
+  const tripReady = () => ['from', 'to'].every(w => !!S[w].location && !!$(w).value.trim());
+  function confirmMessage(list){
+    const what = list.length === 2 ? 'your pickup and drop' : list[0] === 'from' ? 'your pickup' : 'your drop';
+    return 'Choose ' + what + ' from the suggestions to confirm ' + (list.length === 2 ? 'them' : 'it') + ', or tap the map.';
+  }
+  function clearShownRoutes(){
+    S.routes = [];
+    styleRoutes(null);
+    $('route-summary').hidden = true;
+  }
+
+  // app.js asks before leaving the plan step: both places must be confirmed.
+  function confirmTrip(){
+    const missing = unconfirmed().concat(['from', 'to'].filter(w => !$(w).value.trim()));
+    if (!missing.length) return true;
+    const which = missing[0];
+    setStatus(!$(which).value.trim()
+      ? (which === 'from' ? 'Enter your pickup' : 'Enter your drop') + ', then choose it from the suggestions or tap the map.'
+      : confirmMessage(uniq(missing)), 'warn');
+    setTapTarget(which);
+    $(which).focus();
+    return false;
   }
 
   async function computeRoutes(){
     if (!S.live) return;
     const seq = ++S.routeSeq;
     if (!$('from').value.trim() || !$('to').value.trim()) return;
-    setStatus('Finding routes…', 'info');
 
-    const [o, d] = await Promise.all([resolvePoint('from'), resolvePoint('to')]);
-    if (seq !== S.routeSeq) return;
-    if (o === 'unreachable' || d === 'unreachable'){
-      setStatus('Place search isn\'t responding right now. Tap the map to set your ' + (o === 'unreachable' ? 'pickup' : 'drop') + ', or pick a saved place.', 'warn');
+    const open = unconfirmed();
+    if (open.length){
+      clearShownRoutes();
+      setStatus(confirmMessage(open), 'info');
       return;
     }
-    if (!o || !d){
-      setStatus('Couldn\'t find ' + (!o ? 'the pickup' : 'the drop') + ' place. Pick it from the suggestions or tap the map.', 'warn');
-      return;
-    }
+    const o = resolvePoint('from'), d = resolvePoint('to');
+    if (!o || !d) return;
+    setStatus('Finding routes…', 'info');
 
     let list;
     try{ list = await valhallaRoutes(o, d); }

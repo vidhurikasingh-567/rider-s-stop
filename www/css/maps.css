@@ -21,6 +21,12 @@
 }
 @media (min-width:760px){ .map-overlay-top{ left:452px; } }
 .map-tap-row, .map-status{ pointer-events:auto; }
+/* A warning (for example "Couldn't get routes right now") must stay readable when a tall
+   panel such as "Choose a ride" rises under it: lift the map messages above the panel (30),
+   still below the menu (60) and dialogs. Ordinary info messages keep their usual place.
+   The warning lets taps through, so the panel's back button under it still works. */
+.map-overlay-top:has(.map-status[data-kind="warn"]:not([hidden])){ z-index:31; }
+.map-status[data-kind="warn"]{ pointer-events:none; }
 .map-tap-row{
   display:flex; align-items:center; gap:6px; padding:5px 6px 5px 12px; border-radius:999px;
   background:var(--paper-raised); box-shadow:var(--shadow); font-size:13px; font-weight:600; color:var(--ink-soft);
@@ -84,3 +90,34 @@
 
 /* place search down: saved places note */
 .loc-note{ padding:8px 14px 6px; font-size:12px; color:var(--ink-soft); }
+
+/* place search: tags, loading / no-result / offline lines, retry, attribution */
+.loc-suggest .loc-tag{
+  display:inline-block; margin-left:8px; padding:1px 7px; border-radius:999px; vertical-align:1px;
+  font-size:10.5px; font-weight:600; background:var(--accent-soft); color:var(--ink-soft);
+}
+.loc-suggest .loc-note{ padding:10px 14px; font-size:12.5px; line-height:1.4; }
+.loc-suggest .loc-note + .loc-retry, .loc-suggest .loc-item + .loc-note{ border-top:1px solid var(--line); }
+.loc-suggest .loc-loading::before{
+  content:''; display:inline-block; width:10px; height:10px; margin-right:8px; vertical-align:-1px;
+  border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%;
+  animation:loc-spin .8s linear infinite;
+}
+@keyframes loc-spin{ to{ transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce){ .loc-suggest .loc-loading::before{ animation:none; } }
+.loc-suggest .loc-error, .loc-suggest .loc-offline{ color:var(--warn); }
+.loc-suggest button.loc-retry{ font-weight:600; color:var(--accent); padding:10px 14px; }
+.loc-suggest .loc-attr{ padding:6px 14px 8px; font-size:10.5px; color:var(--ink-soft); border-top:1px solid var(--line); }
+
+/* × to clear a place box */
+.trip-fields input{ padding-right:34px; }
+.loc-clear{
+  position:absolute; right:0; top:50%; transform:translateY(-50%);
+  width:32px; height:32px; display:flex; align-items:center; justify-content:center;
+  border:none; background:none; color:var(--ink-soft); border-radius:50%; cursor:pointer; padding:0;
+}
+.loc-clear .icon{ width:16px; height:16px; }
+.loc-clear:hover, .loc-clear:focus-visible{ background:var(--accent-soft); color:var(--ink); }
+.trip-fields input:placeholder-shown + .loc-clear{ display:none; }
+.loc-suggest .loc-attr a, .place-attr a{ color:inherit; text-decoration:underline; }
+.place-attr{ margin:6px 4px 0; font-size:10.5px; color:var(--ink-soft); }

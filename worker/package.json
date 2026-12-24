@@ -1,0 +1,17 @@
+{
+  "name": "riders-stop-search-proxy",
+  "private": true,
+  "description": "Cloudflare Workers (Free plan) proxy for Geoapify place autocomplete",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node test/run-tests.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261217.1": true
+  }
+}

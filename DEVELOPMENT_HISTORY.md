@@ -6,8 +6,12 @@ It lists the prompts the developer gave to Claude Code, in order, with the origi
 ## Sources and limits
 
 - **Source:** the saved transcript of the Claude Code session in which this project was built
-  (22 December 2026). Prompts were copied word for word from it, including spelling and wording.
-  Times are India Standard Time (IST).
+  (22 to 24 December 2026). Prompts were copied word for word from it, including spelling and
+  wording. Times are India Standard Time (IST).
+- **Long prompts (from section 15):** several later prompts were long pasted specifications
+  (up to about 9,000 characters). For those, only the opening is quoted, marked "…", followed by a
+  summary of what they asked for. One prompt contained a personal email address; it is replaced
+  with "[email address removed]".
 - **Not covered:** the original Rider's Stop website was made earlier as a claude.ai artifact.
   That work happened outside Claude Code, so its prompts aren't available and aren't listed here.
   This history starts when that existing website was brought into Claude Code.
@@ -331,3 +335,179 @@ appear only for Karnataka; the choice is saved on the phone and filled in from G
 
 Outcome: the tagline "Every ride. A safer tomorrow." became "Ride better. Ride safer." on the
 login screen and in the account menu.
+
+## 14. Feature list and deployment questions (22 Dec 22:31 to 23 Dec 11:24)
+
+**#56 · 22 Dec 22:31** `[Feature]`
+> Now, briefly list all the features of this app, all the features which are unique in the present Rapido online conventional readiness.
+
+**#57 · 22 Dec 22:34** `[Hosting]`
+> is this link deployed?
+
+**#58 · 23 Dec 11:22** `[Hosting]`
+> is the link ready to be deployed?
+
+**#59 · 23 Dec 11:24** `[Maps]`
+> See, none of the above points is as important as the maps and search run for free public services and all. I want this map to be fully functional until this app exists. Also, the map is a crucial part, just restore it. Rest, I don't care.
+
+Outcome: a feature list was given; the map and place search became the priority.
+
+## 15. Reliable place search: Geoapify through a Cloudflare Worker (24 Dec 13:05 to 13:59)
+
+**#60 · 13:05** `[Maps/API]`: long specification
+> I want you to improve the existing Android application's map and location-search functionality. The main objective is to make location search accurate, fast, reliable, secure, and as close to zero-cost as possible. …
+
+Summary: Geoapify autocomplete as the main search, Photon as the backup, recent and saved places
+on the phone; keep MapLibre/OpenFreeMap and Valhalla; no Nominatim autocomplete; 2-character
+minimum, 400 ms wait, about 5 results, India only; fallbacks, timeouts and error handling; keep the
+key on a server; caching, usage limits, offline handling, privacy; no paid services; nothing
+deployed or pushed without approval.
+
+**#61 · 13:13** `[Maps/API]`: long prompt
+> I approve Option A: Cloudflare Workers as a free secure proxy for Geoapify. …
+
+Summary: the Geoapify key only in Cloudflare secrets; a server-side daily cap of 2,000 (warning at
+1,800); per-IP and per-user limits; no key or search text in logs; Workers Free plan only.
+
+**#62 · 13:20** `[Maps/API]` `[Database/Auth]`: long prompt
+> Your implementation plan is largely approved in principle. Before I give final implementation approval, please revise it with these additional safeguards: …
+
+Summary: demo OTP 1234 is not authentication; atomic, persistent counters; a read-only admin page
+behind a strong secret; privacy rules; specific tests.
+
+**#63 · 13:24** `[Maps/API]`: long prompt
+> I approve the revised plan for LOCAL DEVELOPMENT AND TESTING ONLY. …
+
+**#64 · 13:59** `[Maps/API]` `[Fix]`: long prompt
+> The local implementation and simulated test results are approved. …
+
+Summary: confirm Geoapify's caching terms and keep attribution; never route to a suggestion the
+rider didn't pick; check the Android app's origin and write a phone test checklist.
+
+Outcome: a new `worker/` folder (Cloudflare Worker with a Durable Object for the daily credit cap,
+rate limits, a 24-hour cache and a read-only admin status page; Firebase ID-token checking ready
+but off), 108 simulated tests, `worker/README.md`, `RELEASE_CHECKLIST.md` and
+`DEVICE_TEST_CHECKLIST.md`. In the app (`maps.js`): search through the Worker with Photon as the
+backup, recent places, an on-phone cache, attribution, and the rule that a route only starts from
+places the rider picked (typed text is never guessed).
+
+## 16. Deploying the Worker and the first real searches (24 Dec 14:15 to 14:51)
+
+**#65 · 14:15** `[Hosting]` `[Maps/API]`: long prompt
+> I approve Cloudflare Worker deployment for controlled testing only, covering steps 1–6. …
+
+**#66 · 14:22** `[Hosting]`
+> done..using gmail acc as [email address removed]
+
+**#67 · 14:27** `[Hosting]`
+> done
+
+**#68 · 14:33** `[Maps/API]`
+> Done. Please verify that GEOAPIFY_KEY is present without displaying its value. Do not run a search until you confirm it is configured.
+
+**#69 · 14:35** `[Maps/API]`: long prompt
+> Yes, please proceed with the approved real Geoapify test. …
+
+**#70 · 14:40** `[Maps/API]`
+> Yes, run the 5-credit diagnostic
+
+**#71 · 14:42** `[Maps/API]` `[Fix]`: long prompt
+> Yes, please make both proposed fixes locally: …
+
+Summary: drop a repeated city/state ending (such as ", New Delhi") before searching, and show a
+clearer second address line.
+
+**#72 · 14:49** `[Maps/API]`: long prompt
+> Yes, please run the two cached searches for "Karol Bagh" and "Patel Nagar". …
+
+**#73 · 14:51** `[Maps/API]`: long prompt
+> The location-search improvements are complete and verified. Now proceed with the next stage: **connecting the existing Riders Stop app to the deployed Cloudflare Worker.** …
+
+Outcome: the Worker was deployed on the Cloudflare Workers Free plan, still in development mode
+(searches allowed without sign-in). The first real search found that the ", New Delhi" ending gave
+poor results; both fixes were made and then checked with cached searches (no extra credits). The
+app was connected to the Worker locally (`config.js`, which is not in git), the full journey was
+tested, a local debug APK was built, and a secrets scan found nothing exposed.
+
+## 17. Testing on a real phone: Samsung Galaxy A17 5G, Android 16 (24 Dec 15:05 to 15:44)
+
+**#74 · 15:05** `[Setup]`: long prompt
+> Let's proceed with physical Android testing first. …
+
+**#75 · 15:09** `[Setup]`
+> done, phone is connected via USB
+
+**#76 · 15:16** `[Setup]`
+> USB debugging is enabled, and my phone is connected using the USB cable. Please check whether the Android device is detected. Do not install or change anything until you confirm the device is detected.
+
+**#77 · 15:16** `[Setup]`
+> Yes, please install the existing app-debug.apk on my Samsung Galaxy A17 5G. Do not rebuild the APK or make any code changes. After installation, confirm that Riders Stop is installed and opens successfully. Then stop and guide me through the first test.
+
+**#78 · 15:20**
+> Test 1 done, app opens and map works fine
+
+**#79 · 15:21**
+> Test 2 done, searches and markers work fine
+
+**#80 · 15:22**
+> Test 3 done, route and ride selection work fine
+
+**#81 · 15:23**
+> Test 4 done, backup search works fine
+
+**#82 · 15:26**
+> Test 4 repeat done, backup suggestions appeared and worked
+
+**#83 · 15:27**
+> Test 4 done, backup pick and route worked
+
+**#84 · 15:30**
+> Part A done, slow network works fine
+
+**#85 · 15:33** `[Bug]` `[UI]`
+> Offline testing is successful for the offline message and recent-location search. However, I noticed one UI issue: when I tap Choose Ride without internet, the red route-error message appears behind the Choose a Ride bottom panel and is not readable. …
+
+**#86 · 15:36** `[Fix]` `[UI]`: long prompt
+> Yes, please proceed with the CSS fix. 1. Add the proposed warning-only z-index rule in maps.css. …
+
+**#87 · 15:42**
+> Offline route error now readable, back button works
+
+**#88 · 15:44** `[Bug]` `[Maps]`
+> During Test 6A, I enabled location permission and tapped Use my location. The map pointer moved to my correct current location, so GPS detection appears to be working. However, the Pickup field still displays "Whitefield" instead of updating to my current location. …
+
+Outcome: the debug APK was installed over USB, and the phone's app origin (`https://localhost`) was
+confirmed. Worker search, picking places, routes, ride choice, the Photon backup (Worker blocked
+temporarily through the debugging connection), slow network and offline were tested; see
+`DEVICE_TEST_CHECKLIST.md`. One fix: red warnings such as "Couldn't get routes right now" now show
+above the "Choose a ride" panel and let taps through to its back button (`maps.css`). The "Use my
+location" report was investigated (the cause could be either the map's ⊙ button, which only shows
+your position, or a GPS fix slower than 20 seconds); by decision, the GPS code was left unchanged
+until it can be reproduced.
+
+## 18. Release review and pre-release changes (24 Dec 15:54 onwards)
+
+**#89 · 15:54** `[Git]` `[Hosting]`: long prompt
+> Riders Stop has successfully completed the main physical Android testing on my Samsung Galaxy A17 5G. Now conduct a comprehensive **Final Security and Release Readiness Review** before GitHub push and public deployment. …
+
+**#90 · 16:13** `[UI]`: long prompt
+> One additional UI change is required before the final release. **Remove the pre-filled pickup and destination locations.** …
+
+**#91 · 16:14** `[UI]` `[Database/Auth]`: long prompt
+> After reviewing the release report, I have decided the following: …
+
+Summary: keep demo OTP 1234 for the college demo, labelled "Demo Login – Not real authentication",
+with the daily cap and per-IP limits; leave the GPS code for now; record the phone tests; prepare
+(not deploy) the production list of allowed origins; remove the pre-filled places; keep the
+caching and draft an enquiry to Geoapify; update this file and the test checklist.
+
+**#92** (time not yet in the saved transcript) `[UI]`: long prompt
+> Yes, please proceed with the B5 changes using the recommended button behaviour. …
+
+Outcome: the release review found no keys, tokens or personal details in the project files or the
+git history. Pickup and Destination now start empty ("Enter pickup location" / "Enter
+destination") every time the app opens; a place counts only once it is tapped in the suggestions
+(recent and saved places included) or pinned on the map; "Choose ride" looks unavailable until both
+are chosen, and tapping it early explains what is missing and moves to that box. The sign-in card
+shows "Demo Login – Not real authentication" while real sign-in isn't set up. Nothing was
+deployed, committed or pushed.

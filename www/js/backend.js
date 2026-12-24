@@ -87,6 +87,13 @@
 
   backend.onAutoSignIn = cb => { onAutoSignIn = cb; };
 
+  // Firebase ID token of the signed-in rider, for the search Worker (null when signed out).
+  // Only exists with real Firebase sign-in; the demo sign-in has no token.
+  backend.idToken = async () => {
+    if (!(await backend.ready) || !auth.currentUser) return null;
+    return auth.currentUser.getIdToken();
+  };
+
   backend.sendCode = async (name, phone10) => {
     await backend.ready;
     pendingName = name;

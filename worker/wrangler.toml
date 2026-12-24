@@ -1,0 +1,53 @@
+# Rider's Stop search proxy: Cloudflare Workers FREE plan only.
+# Holds the Geoapify key as an encrypted secret and forwards place autocomplete.
+#
+# Secrets (never in this file, never in git): set them yourself with
+#   npx wrangler secret put GEOAPIFY_KEY
+#   npx wrangler secret put ADMIN_TOKEN     (at least 32 random characters)
+#   npx wrangler secret put IP_SALT         (at least 32 random characters)
+
+name = "riders-stop-search"
+main = "src/index.js"
+compatibility_date = "2025-04-01"
+workers_dev = true
+
+# One SQLite-backed Durable Object keeps the daily credit counter, rate limits and cache.
+# SQLite Durable Objects are included in the Workers Free plan.
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "QuotaStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["QuotaStore"]
+
+# Only the Worker's own log lines (event names and counts) are kept. Cloudflare's automatic
+# per-request "invocation" logs are switched off, so request details are not stored.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[vars]
+# Firebase token check. "false" = DEVELOPMENT MODE: demo sign-in (OTP 1234) is NOT
+# authentication and every request is anonymous. Must be "true" before public release.
+REQUIRE_AUTH = "false"
+FIREBASE_PROJECT_ID = "rider-s-stop-cd277"
+
+# Daily Geoapify budget (estimated credits; Geoapify's dashboard is the final word).
+DAILY_CREDIT_LIMIT = "2000"
+DAILY_CREDIT_WARN = "1800"
+
+# Rate limits. Per-IP limits are a secondary safeguard: raise them if many riders share
+# one network (college / office Wi-Fi, mobile carrier NAT).
+IP_PER_MINUTE = "30"
+IP_PER_DAY = "500"
+USER_PER_DAY = "500"          # verified Firebase users only (when sign-in is real)
+
+CACHE_TTL_SECONDS = "86400"   # server cache of repeated searches
+PROVIDER_TIMEOUT_MS = "4000"
+
+# Who may call from a browser / the app WebView. An extra filter, NOT authentication.
+ALLOWED_ORIGINS = "https://rider-s-stop-cd277.web.app,https://rider-s-stop-cd277.firebaseapp.com,https://localhost,http://localhost,capacitor://localhost,http://localhost:8080,http://127.0.0.1:8080"

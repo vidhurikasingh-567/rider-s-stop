@@ -97,6 +97,8 @@ svg.icon{ width:1em; height:1em; display:inline-block; vertical-align:-.15em; fl
 .login-card .brand-tagline{ text-align:center; margin-bottom:16px; }
 .login-card h2{ font-size:21px; margin:16px 0 4px; font-weight:700; }
 .login-card p.sub{ font-size:13px; color:var(--ink-soft); margin:0 0 20px; }
+.login-card .demo-login-note{ display:inline-block; margin:-12px 0 18px; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; color:var(--warn); background:var(--warn-soft); }
+.login-card .demo-login-note[hidden]{ display:none; }
 .login-field{ text-align:left; margin-bottom:12px; }
 .login-field label{ font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft); font-weight:600; display:block; margin-bottom:5px; }
 .login-field input{ width:100%; font:inherit; font-size:15px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:var(--paper); color:var(--ink); }
@@ -177,6 +179,8 @@ svg.icon{ width:1em; height:1em; display:inline-block; vertical-align:-.15em; fl
   background:var(--accent); color:var(--on-accent);
 }
 .wnav-next:disabled{ opacity:.4; cursor:default; }
+/* "Choose ride" until both places are chosen: looks unavailable, but a tap still explains what's missing */
+.wnav-next[aria-disabled="true"]{ opacity:.4; }
 
 .lbl-row{ display:flex; align-items:center; gap:8px; margin:18px 0 10px; }
 .lbl-row span{ font-size:12px; text-transform:uppercase; letter-spacing:.07em; color:var(--ink-soft); font-weight:700; }
@@ -695,7 +699,7 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 
 /* ============ gender, setup step, emergency contacts ============ */
 .gender-seg button{ min-height:38px; font-size:13.5px; }
-.login-card.setup-mode > h2, .login-card.setup-mode > p.sub,
+.login-card.setup-mode > h2, .login-card.setup-mode > p.sub, .login-card.setup-mode > .demo-login-note,
 .login-card.setup-mode #login-step-1, .login-card.setup-mode #login-step-2{ display:none !important; }
 .login-setup{ text-align:left; }
 .login-setup[hidden]{ display:none; }

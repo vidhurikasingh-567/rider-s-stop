@@ -38,3 +38,8 @@ firestore-debug.log
 # editor / OS files
 .DS_Store
 Thumbs.db
+
+# Cloudflare Worker local state and local-only variables (never commit)
+.wrangler/
+.dev.vars
+.dev.vars.*

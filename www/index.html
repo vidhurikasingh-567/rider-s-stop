@@ -70,6 +70,7 @@
 
     <h2>Welcome 👋</h2>
     <p class="sub">Sign in to plan your journey.</p>
+    <p class="demo-login-note" id="demo-login-note">Demo Login – Not real authentication</p>
 
     <div id="login-step-1">
       <div class="login-field">
@@ -193,16 +194,17 @@
       <div class="trip-fields">
         <div class="field">
           <label for="from" class="sr-only">Pickup</label>
-          <input type="text" id="from" value="Whitefield Metro Station" placeholder="Pickup location" autocomplete="off">
+          <input type="text" id="from" placeholder="Enter pickup location" autocomplete="off">
           <div class="loc-suggest" id="from-suggest"></div>
         </div>
         <div class="field">
           <label for="to" class="sr-only">Drop</label>
-          <input type="text" id="to" value="HSR Layout, Sector 2" placeholder="Where are you going?" autocomplete="off">
+          <input type="text" id="to" placeholder="Enter destination" autocomplete="off">
           <div class="loc-suggest" id="to-suggest"></div>
         </div>
       </div>
     </form>
+    <p class="place-attr" id="place-attr" hidden></p>
 
     <button type="button" class="use-loc-btn" id="use-my-location" hidden>
       <svg class="icon" viewBox="0 0 24 24"><use href="#i-locate"/></svg>Use my location
@@ -252,12 +254,12 @@
     <div class="route-summary" id="route-summary" hidden></div>
 
     <div class="map-preview-labels" hidden>
-      <span id="mp-from-label">Whitefield Metro Station</span>
-      <span id="mp-to-label">HSR Layout, Sector 2</span>
+      <span id="mp-from-label">Pickup location</span>
+      <span id="mp-to-label">Drop location</span>
     </div>
 
     <div class="wizard-nav">
-      <button type="button" class="wnav-next" onclick="goNext()">Choose ride</button>
+      <button type="button" class="wnav-next" id="plan-next" aria-disabled="true" onclick="goNext()">Choose ride</button>
     </div>
   </section>
 
@@ -594,6 +596,13 @@
   <div class="drawer-group">
     <div class="drawer-label">Help</div>
     <button type="button" class="drawer-link" onclick="closeAccount(); guideRestart()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-spark"/></svg>Show tips again</button>
+  </div>
+
+  <div class="drawer-group">
+    <div class="drawer-label">Place search</div>
+    <p class="drawer-about">Places you picked are kept on this phone, at most 10, so they work offline.</p>
+    <button type="button" class="drawer-link" onclick="clearRecentSearchesUI()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg>Clear recent searches</button>
+    <div class="drawer-saved" id="recent-cleared" hidden>Cleared ✓</div>
   </div>
 
   <div class="drawer-group">

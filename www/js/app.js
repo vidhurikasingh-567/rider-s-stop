@@ -360,7 +360,23 @@
     return ((parts[0] || 'R')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
   }
 
-  function goNext(){ if (currentStep < WIZARD_STEPS.indexOf('rate')) showStep(currentStep + 1); }
+  function goNext(){
+    // live map: pickup and drop must be places you chose (from the list, or a pin), never a guess
+    if (WIZARD_STEPS[currentStep] === 'plan' && window.liveMaps && window.liveMaps.confirmTrip && !window.liveMaps.confirmTrip()) return;
+    // without the live map: both boxes must still be filled in (they start empty)
+    if (WIZARD_STEPS[currentStep] === 'plan' && !window.liveMaps){
+      const empty = ['from', 'to'].find(id => !document.getElementById(id).value.trim());
+      if (empty){
+        const status = document.getElementById('map-status');
+        status.textContent = empty === 'from' ? 'Enter your pickup location first.' : 'Enter your destination first.';
+        status.dataset.kind = 'warn';
+        status.hidden = false;
+        document.getElementById(empty).focus();
+        return;
+      }
+    }
+    if (currentStep < WIZARD_STEPS.indexOf('rate')) showStep(currentStep + 1);
+  }
   function canGoBack(){ return currentStep > 0 && !NO_BACK_STEPS.includes(WIZARD_STEPS[currentStep]); }
   function goBack(){ if (canGoBack()) showStep(currentStep - 1); }
 
@@ -464,6 +480,20 @@
 
   function wireLocationField(inputId, suggestId){
     const input = document.getElementById(inputId);
+    // × to clear the box (hidden while it's empty, via :placeholder-shown)
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'loc-clear';
+    clear.setAttribute('aria-label', inputId === 'from' ? 'Clear pickup' : 'Clear drop');
+    clear.innerHTML = '<svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg>';
+    clear.addEventListener('mousedown', e => e.preventDefault());
+    clear.addEventListener('click', () => {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+      updateMapLabels();
+    });
+    input.after(clear);
     input.addEventListener('focus', () => renderLocSuggest(inputId, suggestId));
     input.addEventListener('input', () => renderLocSuggest(inputId, suggestId));
     input.addEventListener('blur', () => setTimeout(() => document.getElementById(suggestId).classList.remove('show'), 150));
@@ -474,7 +504,14 @@
     const to = document.getElementById('to').value.trim() || 'Drop location';
     document.getElementById('mp-from-label').textContent = from;
     document.getElementById('mp-to-label').textContent = to;
+    // "Choose ride" looks unavailable until both places are chosen (live map: picked from the
+    // suggestions or pinned; without the map: both filled in). A tap still explains what's missing.
+    document.getElementById('plan-next').setAttribute('aria-disabled', planReady() ? 'false' : 'true');
     renderStepper();
+  }
+  function planReady(){
+    if (window.liveMaps && window.liveMaps.tripReady) return window.liveMaps.tripReady();
+    return ['from', 'to'].every(id => document.getElementById(id).value.trim());
   }
 
   function backendOn(){ return !!(window.backend && window.backend.configured); }
@@ -629,6 +666,12 @@
     ok.hidden = false;
   }
 
+  // recent places + cached search answers on this phone (js/maps.js keeps them)
+  function clearRecentSearchesUI(){
+    if (typeof window.clearRecentSearches === 'function') window.clearRecentSearches();
+    document.getElementById('recent-cleared').hidden = false;
+  }
+
   function contactNames(max){
     const names = profile.contacts.map(c => c.name);
     if (!max || names.length <= max) return names.join(', ');
@@ -704,6 +747,10 @@
       return;
     }
 
+    // DEMO ONLY: this fixed code is NOT authentication. It's used only while Firebase phone
+    // sign-in isn't configured; the search Worker treats these riders as anonymous. For the
+    // college demo it stays, labelled "Demo Login – Not real authentication" on the sign-in
+    // card (RELEASE_CHECKLIST.md).
     if (otp !== '1234'){
       showLoginError('otp-error', 'Incorrect OTP — enter 1234 to continue.');
       otpInput.focus();
@@ -1850,6 +1897,7 @@
     otpInput.maxLength = 6;
     otpInput.placeholder = '••••••';
     document.getElementById('otp-hint').textContent = 'Enter the 6-digit code from the SMS.';
+    document.getElementById('demo-login-note').hidden = true;   // real sign-in: not a demo login
     window.backend.onAutoSignIn(code => { otpInput.value = code; });
     window.backend.onAuthChange((name, loadError) => {
       if (name) completeLogin(name);
