@@ -6,12 +6,14 @@ It lists the prompts the developer gave to Claude Code, in order, with the origi
 ## Sources and limits
 
 - **Source:** the saved transcript of the Claude Code session in which this project was built
-  (22 to 24 December 2026). Prompts were copied word for word from it, including spelling and
+  (22 to 25 December 2026). Prompts were copied word for word from it, including spelling and
   wording. Times are India Standard Time (IST).
 - **Long prompts (from section 15):** several later prompts were long pasted specifications
   (up to about 9,000 characters). For those, only the opening is quoted, marked "…", followed by a
   summary of what they asked for. One prompt contained a personal email address; it is replaced
-  with "[email address removed]".
+  with "[email address removed]". In section 19, the Worker's old package name is replaced with
+  "[old package name]", because it would help reveal the Worker endpoint that was intended to be
+  kept out of the repository.
 - **Not covered:** the original Rider's Stop website was made earlier as a claude.ai artifact.
   That work happened outside Claude Code, so its prompts aren't available and aren't listed here.
   This history starts when that existing website was brought into Claude Code.
@@ -511,3 +513,163 @@ destination") every time the app opens; a place counts only once it is tapped in
 are chosen, and tapping it early explains what is missing and moves to that box. The sign-in card
 shows "Demo Login – Not real authentication" while real sign-in isn't set up. Nothing was
 deployed, committed or pushed.
+
+## 19. Version control: backup, identity, history clean-up and the test suite (25 Dec 00:18 to 02:14)
+
+**#93 · 00:18** `[Git]`
+> before this tell me how many commits for git are available?
+
+**#94 · 00:19** `[Git]`
+> Commit all the changes locally, don't push yet
+
+**#95 · 00:20** `[Git]`: long prompt
+> Please provide a complete Git commit history of the Riders Stop project from its initial commit until now. …
+
+**#96 · 00:23** `[Git]`: long prompt
+> I remember the Riders Stop project having approximately 45 commits, not just 7. Please investigate this discrepancy thoroughly. …
+
+Outcome: the work from sections 14 to 18 was committed locally as the seventh commit (00:20).
+Claude added a "Co-Authored-By: Claude" line to that commit message by default. All seven commits
+used a local placeholder identity that is not linked to any GitHub account. The search found no
+other Rider's Stop history on this computer: the seven commits were the complete history. The
+other repositories found were the user's GitHub profile repository and a backup copy of it.
+
+**#97 · 00:29** `[Git]`: long prompt
+> I want to establish a permanent Git and GitHub version-control and backup system for the Riders Stop project. …
+
+**#98 · 00:33** `[Git]`: long prompt
+> Proceed with the following decisions: D1: Use my GitHub private noreply email: … D2: Choose option B – one-time rewrite of the existing seven commits before the first push. …
+
+Summary: use the user's GitHub noreply email address; make a full backup first; rewrite the seven
+commits once, before the first push, to the user's GitHub identity without the Claude line; keep
+the temporary app test scripts in the project; no push, no GitHub repository, no deployment.
+
+Outcome (backup): a dated backup folder was made outside the project. It holds:
+- a Git bundle of the full history;
+- a ZIP of the project files, including the `.git` folder and the local configuration;
+- a copy of the secrets folder that is kept outside the project;
+- the 18 temporary test files;
+- SHA256 checksums for all 23 files.
+
+The first run of the verification script did not actually run its checks: a function name
+clashed with a built-in PowerShell alias. After a rename it was run again, and every check passed:
+- the bundle verified, and a copy restored from it had the same seven commits (same hashes,
+  contents, authors and dates);
+- all 380 files in the ZIP matched the originals byte for byte;
+- the secrets copy and the test scripts were identical to the originals;
+- all 23 checksums matched.
+
+Outcome (tests): the 15 temporary scripts were copied into `tests/app/`: 14 jsdom app tests and
+the shared `demo-trip.js` helper. The old `maps.js` from before the two search fixes was added
+as `tests/app/fixtures/maps-before-search-fixes.js`, for test12. The other changes:
+- `tests/run-app-tests.js` runs the offline app tests.
+- `npm test` runs them and then the Worker tests. `npm run test:app`, `test:worker` and
+  `test:live` run the parts separately.
+- `jsdom` 31.3.0 was added as a development dependency.
+- `tests/README.md` explains the suite.
+
+Some tests needed changes:
+- test13 (the live Worker test) now reads the Worker address from the uncommitted
+  `www/js/config.js` instead of having it written into the code. It runs only through
+  `npm run test:live`, and skips itself if `config.js` or the Worker secrets file is missing.
+  Its fixed "credits = 6" check now compares the counts before and after.
+- test4 failed only on a jsdom notice, because jsdom cannot reload the page after sign-out.
+  That notice is now ignored.
+- test.js (written when the app was one script file) and test3.js (the earlier Google Maps
+  version) no longer match the app. They are kept, marked as legacy, and left out of `npm test`.
+
+A scan of the new files found no secret values and no Worker address.
+
+Result: 11 of 11 app test files passed (test11: 109 of 109 checks, test14: 8 of 8). 108 of 108
+Worker tests passed. The live test was confirmed to skip safely.
+
+**#99 · 00:51** `[Git]`: long prompt
+> Yes, proceed with the previously approved Step 2. 1. First verify the working tree and stash only the intended package.json and package-lock.json changes. …
+
+Outcome: the first attempt at the history rewrite had been stopped by Claude Code's permission
+check; it ran after this approval. The project's Git identity was set to the user's GitHub
+account. All seven commits were rewritten with the user as author and committer, and the Claude
+line was removed from commit 7. Checked against the backup:
+- every commit's code and changes were identical;
+- the dates and messages were unchanged, apart from the removed line;
+- Git's integrity check was clean.
+
+The stashed `package.json` and `package-lock.json` came back with Windows line endings (Git's
+`core.autocrlf` setting), so they no longer matched the saved copies byte for byte. Work
+stopped there.
+
+**#100 · 00:55** `[Git]`: long prompt
+> Approved. Proceed with Option 1. 1. Copy the original backed-up package.json and package-lock.json over the current files. …
+
+Outcome: the saved copies were put back and matched byte for byte, with LF line endings.
+`npm test` passed in full (11 of 11 app test files, 108 of 108 Worker tests). The eighth commit,
+"Keep the app test suite in the project and add npm test", was made at 01:00 under the user's
+identity, with no co-author line. It contains 20 files: the 15 test scripts, the fixture, the
+runner, the README, `package.json` and `package-lock.json`. Its message described the fixture
+wrongly.
+
+**#101 · 01:03** `[Git]`: long prompt
+> The eight-commit history and test-preservation work are accepted. Before the first GitHub push, investigate the following: …
+
+Outcome: a scan before pushing found that the Worker endpoint that was intended to be kept out
+of the repository could be rebuilt from
+committed files. A `workers.dev` address has the form
+`https://<Worker name>.<account subdomain>.workers.dev`. The Worker name is in
+`worker/wrangler.toml`, and the account subdomain was the same text as the Worker's npm package
+name in `worker/package.json` and `worker/package-lock.json`. Checked against the real address,
+this rebuilt it exactly. The name was in commits 7 and 8 only. The full address was in no commit
+file or message.
+
+**#102 · 01:08** `[Git]`: long prompt
+> Approved. Proceed with the proposed local rewrite. 1. Rename the Worker npm package from [old package name] to riders-stop-search-proxy in worker/package.json and worker/package-lock.json. …
+
+Outcome: only commits 7 and 8 were rewritten:
+- the Worker npm package was renamed to `riders-stop-search-proxy` (3 lines);
+- commit 8's message was corrected to describe 14 test scripts, the shared helper, and the
+  fixture used by test12.
+
+Checks:
+- Commits 1 to 6 kept their hashes. Every commit kept its identity, dates and all other content.
+- The old package name now appears in no file and no message in the main history.
+- The package files are valid JSON. `worker/wrangler.toml`, `worker/src`, `www` and `android`
+  are unchanged, so the app and the live Worker behave the same. The live Worker was not
+  renamed or redeployed.
+- `npm test` passed in full again, and the working tree was clean.
+
+The history before each rewrite is kept as a local fallback: `refs/original` (before the first
+rewrite) and `refs/original-2` (before the second). The reflog and the backup folder were kept
+too. None of these is sent by `git push origin main`.
+
+**#103 · 01:54** `[Git]`
+> Approved. Proceed with the proposed local rewrite. … (the same text as #102, sent again)
+
+Outcome: the rewrite had already been done, so it was not run again. The state was re-checked
+and was unchanged.
+
+**#104 · 01:58** `[Git]`: long prompt
+> For all future development of Riders Stop: 1. Use my configured Git identity for every commit: …
+
+Summary: every commit uses the user's GitHub identity. No AI tool or bot is ever an author or
+co-author, and there are no Co-Authored-By or AI attribution lines and no bot-authored commits.
+The identity is checked before every commit. Existing history is kept. Nothing is committed or
+pushed without approval each time. Development and testing milestones go in this file.
+
+**#105 · 02:14** `[Git]`: long prompt
+> Yes, update DEVELOPMENT_HISTORY.md with today's completed milestones. …
+
+History at the end of this session (all eight commits by the user's GitHub account, as author
+and committer, with no co-author lines):
+
+| # | Commit | Date (IST) | Message |
+|---|---|---|---|
+| 1 | 2fefe32 | 22 Dec | Initial project setup |
+| 2 | 646fdd0 | 22 Dec | Add cancel ride, women-driver ride types, gender and emergency contacts |
+| 3 | 6bc0203 | 22 Dec | End rides automatically at the drop; charge early ends by reason |
+| 4 | cc21a5a | 22 Dec | Keep place search working when Photon is down |
+| 5 | e3788eb | 22 Dec | Add a state picker that keeps place search inside the chosen state |
+| 6 | 7d6acc9 | 22 Dec | Change tagline to 'Ride better. Ride safer.' |
+| 7 | 6b212d6 | 25 Dec 00:20 | Add Geoapify place search via a free Cloudflare Worker; release prep |
+| 8 | fc0f2c6 | 25 Dec 01:00 | Keep the app test suite in the project and add npm test |
+
+Nothing has been pushed to GitHub, no GitHub repository has been created, and neither the website
+nor the Worker has been deployed. No new APK was built.
