@@ -9,7 +9,7 @@ out of this file on purpose (it is in `www/js/config.js`, which is not in git).
 
 Legend: `[x]` passed on the phone · `[ ]` **not yet tested** · `[~]` partly tested (see note)
 
-> **Rebuild before the next run.** The changes made after this run (empty Pickup/Destination at
+> **Rebuild before the next run** (sections 9 to 11). The changes made after this run (empty Pickup/Destination at
 > start, "Choose ride" unavailable until both are chosen, the "Demo Login" label) are tested in
 > simulation only. They need a new debug build and section 9 below.
 
@@ -107,3 +107,25 @@ Legend: `[x]` passed on the phone · `[ ]` **not yet tested** · `[~]` partly te
       (only its name is kept), submit.
 - [ ] Menu → "My complaints" lists it; Android Back closes the sheet.
 - [ ] Text and buttons readable in dark theme and at the largest font size.
+
+## 11. Route recording, saved routes and share links (added 26 Dec: needs a new debug build)
+The build runs `cap sync`, which adds the share plugin. Share links also need the Worker and the
+website deployed first.
+- [ ] Menu → Record a route: location permission is asked; the bar shows Recording, time and km.
+- [ ] Drive or walk a short route with the app open: the green line follows the road.
+- [ ] Pause, move a little, Resume: the paused part is dashed, and paused time isn't counted.
+- [ ] Tunnel / underpass or airplane mode for a minute: "GPS signal lost" shows; the gap is filled
+      along the road (dashed) after Stop.
+- [ ] Switch to another app during recording and back: the note says recording works only while
+      the app is open.
+- [ ] Stop → preview: distance and time look right; Save; it shows in My saved routes and gets
+      "Matches the road map" (or a clear warning).
+- [ ] Plan the same trip again: "My saved route" appears after the map's routes, with the
+      comparison and notes, and is never the Smart pick.
+- [ ] During a ride, Suggest another way → Keep my route (nothing changes) → Suggest again →
+      Take this way (the car follows the new way).
+- [ ] Share → Share…: Android's share sheet opens; send to WhatsApp, Telegram and SMS.
+- [ ] Open the link on another phone: the web page shows the route; "Open in the Rider's Stop
+      app" opens the app (if installed) with the route preview.
+- [ ] Remove link: the link then says it was removed.
+- [ ] Battery use during a 15-minute recording looks reasonable.

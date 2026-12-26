@@ -1,0 +1,16 @@
+{
+ "source": "Valhalla (valhalla1.openstreetmap.de) /route, costing auto, fetched 2026-12-26",
+ "note": "MG Road metro area to Cubbon Park, Bengaluru (public places). Used to make simulated GPS readings along real roads.",
+ "routes": [
+  {
+   "meters": 2829,
+   "sec": 599,
+   "shape": "yx}vWwkv_sCxKms@hDmTT{A|@iGyDw@qk@uNsk@uNkCyB_DsA}FoAwEWaCk@aArEcArE_Ir]eDlOoAfFiA~EeIv^cEzQUbA}@rDU~@_Mzg@uGzYuI|_@if@zwB_FpTWlAU~@_@dBeA`Fo@lCgA|EwEdSiRdy@}k@~hC}@dEeBnHc@tAsBlGqFbPaH~Z]vAmBhHkDrL_BtFoAdASP_@p@k@bAs@rAuIl^oAjFmEnT_@|AI^gApF]vAy@jD}Mbi@EPU|@_BrGtFnFzk@rj@vEjE|BpBpBfBlJjJzL`L~IrI`JvIzJjJhE`EfE`Ez[~ZvoAvlAx@p@lFfEpE}CVUxPwTbEsBnAeA^YpUiXdJ{UuKoL"
+  },
+  {
+   "meters": 2862,
+   "sec": 742,
+   "shape": "yx}vWwkv_sCxKms@hDmTT{A|@iG|@aF`EfAw@vEu@bG_EnWW~AaLtt@}Klr@cDtTyEt[cD`TqBvM}X~lB_BnLSrAeCbPOlBGxD?~BCxFg@xf@i@~KMdQo@n^Ar@xB`Ee@|WEf@{BvGvArFtBzCn@dAjNhTlIfM|CtEbG~I~Yfd@zBnDvIhNbFhIvF`JlDjFvLvOn^vd@vBnCbGzH`QxTbFvGtItJ`LxIhBtAbo@nf@jGvETRtBbBlAjAyBrCoAhAoFdJWZ_@d@w@r@w@lAcCzDmm@t`A_NdS_RtXiZdTwMzJiEbDkGtGcF~JaArDw@zB}AjE}BlFcBnBgApA{CpAaE|AcFnAmFVgFKiFi@wFgB{EuCwPgIiT{McHwGeFoEwMgIm@}Au@c@}@e@}EeBnAeA^YpUiXdJ{UuKoL"
+  }
+ ]
+}

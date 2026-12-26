@@ -403,6 +403,13 @@
     </div>
     <div class="ride-info" id="ride-info"></div>
 
+    <div class="rm-ride-row" id="rm-ride-row">
+      <button type="button" class="rm-ride-btn" id="rm-ride-record" onclick="routeMemory.start()"><span class="rm-dot"></span>Record route</button>
+      <button type="button" class="rm-ride-btn" id="rm-ride-suggest" onclick="routeMemory.suggest()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-return"/></svg>Suggest another way</button>
+    </div>
+    <p class="rm-small rm-ride-note">Record route uses this phone’s real GPS while the app is open. Rides here are simulated, so a suggested way is made on this phone, not sent by a real driver.</p>
+    <div class="rm-reroute" id="rm-reroute" role="status" aria-live="polite" hidden></div>
+
     <div class="lbl-row"><span>Checkpoints · tap one to go there</span></div>
     <div class="stepper-wrap">
       <span class="ride-pointer" id="ride-pointer" hidden aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-car"/></svg></span>
@@ -581,6 +588,83 @@
   <div id="complaints-list"></div>
 </section>
 
+<!-- ============ route recording, saved routes and sharing ============ -->
+<div class="rm-recorder" id="rm-recorder" role="status" aria-live="polite" hidden>
+  <span class="rm-dot"></span>
+  <div class="rm-rec-main"><strong id="rm-rec-state">Recording</strong> <span class="mono" id="rm-rec-stats">0:00 · 0.0 km</span>
+    <small id="rm-rec-note"></small></div>
+  <button type="button" id="rm-pause" onclick="routeMemory.pause()">Pause</button>
+  <button type="button" id="rm-resume" onclick="routeMemory.resume()" hidden>Resume</button>
+  <button type="button" class="rm-stop" id="rm-stop" onclick="routeMemory.stop()">Stop</button>
+</div>
+<div class="rm-toast" id="rm-toast" role="status" aria-live="polite" hidden></div>
+<div class="drawer-scrim" id="rm-scrim" onclick="routeMemory.closeTop()" hidden></div>
+
+<section class="safety-sheet rm-sheet" id="rm-preview" aria-label="Recorded route" hidden>
+  <div class="panel-head">
+    <span class="safety-ic rm-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-locate"/></svg></span>
+    <h2>Recorded route</h2>
+  </div>
+  <div class="rm-stats-row" id="rm-preview-stats"></div>
+  <div id="rm-preview-notes"></div>
+  <p class="rm-small">Green: your GPS track. Dashed: the map’s road route where GPS was missing. Dotted grey: unknown.</p>
+  <label class="rm-field">Name<input type="text" id="rm-name" maxlength="60"></label>
+  <div class="rm-two">
+    <label class="rm-field">From<input type="text" id="rm-from" maxlength="80" placeholder="Start"></label>
+    <label class="rm-field">To<input type="text" id="rm-to" maxlength="80" placeholder="End"></label>
+  </div>
+  <label class="rm-field">Recorded on
+    <select id="rm-vehicle"><option value="two-wheeler">Two-wheeler</option><option value="three-wheeler">Auto / e-rickshaw</option><option value="car">Car</option></select></label>
+  <label class="rm-check" id="rm-same-row" hidden><input type="checkbox" id="rm-same"> Add as another trip on “<span id="rm-same-name"></span>”</label>
+  <p class="rm-small">Saved on this phone only. It will be checked against the road map (OpenStreetMap) after saving.</p>
+  <div class="rm-actions">
+    <button type="button" class="primary" id="rm-save" onclick="routeMemory.save()">Save route</button>
+    <button type="button" onclick="routeMemory.discard()">Discard</button>
+  </div>
+</section>
+
+<section class="safety-sheet rm-sheet" id="rm-saved" aria-label="My saved routes" hidden>
+  <div class="panel-head">
+    <span class="safety-ic rm-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg></span>
+    <h2>My saved routes</h2>
+    <button type="button" class="back-btn" onclick="routeMemory.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+  </div>
+  <p class="rm-small">Private to this phone. A route you save shows next to the map’s routes when a trip has the same start and end. It’s never picked for you just because it’s shorter.</p>
+  <div class="rm-actions"><button type="button" class="primary" onclick="routeMemory.start()"><span class="rm-dot"></span>Record a route</button></div>
+  <div id="rm-saved-list"></div>
+</section>
+
+<section class="safety-sheet rm-sheet" id="rm-share" aria-label="Share route" hidden>
+  <div class="panel-head">
+    <span class="safety-ic rm-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-users"/></svg></span>
+    <h2>Share “<span id="rm-share-title"></span>”</h2>
+    <button type="button" class="back-btn" onclick="routeMemory.closeTop()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+  </div>
+  <p class="rm-warn-box"><b>Anyone with the link can see this route</b>, even people you didn’t send it to. Only the route is shared: not your account, phone number, live location or other trips. You can remove the link at any time.</p>
+  <p class="rm-warn-box" id="rm-share-unverified" hidden>This route isn’t verified against the road map. It will be marked “Not verified” for the people you share it with.</p>
+  <p class="rm-warn-box" id="rm-share-server" hidden>This build isn’t connected to the Rider’s Stop server, so only the route details can be sent, without a link.</p>
+  <div class="rm-two">
+    <label class="rm-field">From (as shown)<input type="text" id="rm-share-from" maxlength="80"></label>
+    <label class="rm-field">To (as shown)<input type="text" id="rm-share-to" maxlength="80"></label>
+  </div>
+  <label class="rm-check"><input type="checkbox" id="rm-share-hide" checked> Hide the first and last 150 m (recommended if it starts or ends at home)</label>
+  <label class="rm-check"><input type="checkbox" id="rm-share-name"> Include my name</label>
+  <label class="rm-field" id="rm-share-owner-row" hidden>Name to show<input type="text" id="rm-share-owner" maxlength="40"></label>
+  <label class="rm-field">Link works for
+    <select id="rm-share-expiry"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
+  <div class="rm-actions"><button type="button" class="primary" id="rm-share-create" onclick="routeMemory.createLink()">Create link</button></div>
+  <div id="rm-share-result"></div>
+</section>
+
+<section class="safety-sheet rm-sheet" id="rm-incoming" aria-label="Shared route" hidden>
+  <div class="panel-head">
+    <span class="safety-ic rm-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg></span>
+    <h2>Shared route</h2>
+    <button type="button" class="back-btn" onclick="routeMemory.closeIncoming()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+  </div>
+  <div id="rm-in-body"></div>
+</section>
+
 <!-- ============ account drawer ============ -->
 <div class="drawer-scrim" id="drawer-scrim" onclick="closeAccount()" hidden></div>
 <aside class="drawer" id="account-drawer" aria-label="Account" hidden>
@@ -623,6 +707,13 @@
     <button type="button" class="drawer-link" onclick="openComplaints()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg>My complaints</button>
   </div>
 
+  <div class="drawer-group" id="routes-group">
+    <div class="drawer-label">My routes</div>
+    <button type="button" class="drawer-link" onclick="routeMemory.open()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg>My saved routes</button>
+    <button type="button" class="drawer-link" onclick="routeMemory.start()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-locate"/></svg>Record a route</button>
+    <p class="drawer-about">Saved routes stay private on this phone unless you share a link.</p>
+  </div>
+
   <div class="drawer-group">
     <div class="drawer-label">Help</div>
     <button type="button" class="drawer-link" onclick="closeAccount(); guideRestart()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-spark"/></svg>Show tips again</button>
@@ -653,6 +744,8 @@
 <script src="js/app.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/native.js"></script>
+<script src="js/route-memory.js"></script>
+<script src="js/route-ui.js"></script>
 <script src="js/maps.js"></script>
 </body>
 </html>

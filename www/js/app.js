@@ -227,8 +227,9 @@
 
   function setLiveRoutes(list){
     routes = list;
-    seedDemoReports(list);
-    list.forEach(r => watchRouteData(r.id));   // live reviews / tags for these routes
+    // saved routes are private: no demo reports, nothing read from or sent to the server
+    seedDemoReports(list.filter(r => !r.saved));
+    list.filter(r => !r.saved).forEach(r => watchRouteData(r.id));   // live reviews / tags for these routes
     // a new trip starts on its fastest route; a refresh of the same trip keeps your choice
     if (!list.some(r => r.id === selectedRoute)){
       selectedRoute = (list.find(r => r.aiType === 'fastest-live') || list[0]).id;
@@ -956,6 +957,7 @@
         : r.aiType === 'safer' ? '<span class="ai-chip">Safer pick</span>'
         : r.aiType === 'fastest-live' ? '<span class="ai-chip">Fastest · est.</span>'
         : r.aiType === 'alt-live' ? '<span class="ai-chip">Alternate</span>'
+        : r.aiType === 'saved' ? '<span class="ai-chip saved">My saved route</span>'
         : '<span class="ai-chip">Rider favourite</span>';
       const fare = fareFor(selectedVehicle, tripKm(r));
       const short = s => String(s).split(' — ')[0];
@@ -990,6 +992,7 @@
           ${r.demo ? '<span class="ai-chip demo">Demo reports</span>' : ''}
         </div>
         ${recommended ? whyHtml(pick) : ''}
+        ${r.saved && window.routeMemory ? window.routeMemory.savedCardHtml(r) : ''}
         ${safety}
         ${tagRow ? `<div class="tag-row card-tags">${tagRow}</div>` : ''}
 
@@ -1024,6 +1027,7 @@
     const state = routeState[routeId];
     if (!state || !tag || state.tags.includes(tag)) return;
     const updated = state.tags.concat([tag]);
+    if (String(routeId).startsWith('saved-')){ state.tags = updated; renderRoutes(); return; }   // private: stays on this phone
 
     if (backendData){
       window.backend.addTag(routeId, tag).catch(e => console.warn('Tag not saved', e));
@@ -1396,6 +1400,11 @@
     const box = document.getElementById('route-review');
     const r = routes.find(x => x.id === selectedRoute) || routes[0];
     if (!r){ box.innerHTML = ''; return; }
+    if (r.saved){
+      box.innerHTML = '<div class="lbl-row"><span>Your saved route</span></div><div class="rr-name">' + escapeHtml(r.name)
+        + '</div><p class="rm-small">Reviews of your own saved routes aren’t posted. To warn others, share the route with its notes, or mark it “Not passable now” in My saved routes.</p>';
+      return;
+    }
     box.innerHTML = `
       <div class="lbl-row"><span>Review the route</span></div>
       <div class="rr-name">${escapeHtml(r.name)}</div>
@@ -1920,6 +1929,7 @@
   }
 
   function resetRideState(){
+    if (window.routeMemory) window.routeMemory.closeReroute();
     document.getElementById('rate-submit').style.display = '';
     document.getElementById('rate-thanks').style.display = 'none';
     document.getElementById('restart-btn').style.display = 'none';

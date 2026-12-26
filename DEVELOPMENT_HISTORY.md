@@ -850,3 +850,140 @@ This is a demo. In a real service the phone can't be trusted to work out ratings
 - Payments: the app takes no payments, so the fares and the discount are shown only.
 
 The website, the Worker and the APK were not deployed or rebuilt. Nothing has been committed.
+
+---
+
+## 22. Route recording, saved routes, another way during the ride, and share links (26 Dec 19:10 onwards)
+
+**#111 · 19:10** `[Feature]`: long prompt, sent while the previous work was being finished
+> # PROJECT ENHANCEMENT: SMART REROUTING, ROUTE RECORDING, SAVED ROUTE MEMORY & SOCIAL SHARING You are working on my EXISTING Android application. …
+
+Summary: record the route actually travelled with GPS (filter bad readings, handle signal loss,
+pause/resume/stop, preview); save routes privately and reuse them; show saved routes next to the
+existing three route choices without ranking a route best just because it is shorter; let the
+driver suggest another way during a ride and let the rider accept or reject it; route statuses
+and safety notes; share routes through WhatsApp, Telegram, SMS and the Android share sheet with a
+real, revocable link; tests; and commit and push the work to GitHub.
+
+Outcome: the driver ratings work was not committed yet, so Claude finished it and asked for
+approval before starting. It explained what the code allows: rides are simulated (no driver app
+or driver accounts), recording can be real but only while the app is open, and real share links
+need the Worker. It proposed a separate commit for the ratings work and a feature branch.
+
+**#112 · 19:16** `[Git]` `[Feature]`: long prompt
+> I approve the proposed approach with the following instructions. **1. Driver ratings and complaints** Approved. Commit the completed and tested ratings and complaints functionality separately …
+
+Summary of the decisions:
+- commit the ratings work on `main` as "Add driver ratings and passenger complaint monitoring";
+- build this feature on a new branch, `feature/route-memory`;
+- foreground-only recording for now, with real GPS, correct handling of bad readings and gaps,
+  pause, resume, preview and save, stored privately on the phone; background recording later;
+- share links on the free Worker, with route reconstruction from the saved path, the Android
+  share sheet, a web preview, revocable unguessable links, private by default, no personal
+  information without consent, and users told that anyone with a link can see the route;
+- keep MapLibre, OpenFreeMap, Valhalla and the location code; no paid APIs; don't claim real
+  driver-to-rider communication;
+- no push, no Worker or website deploy and no APK without separate approval for each.
+
+Outcome:
+- The ratings work was committed on `main` as the tenth commit, `3fc1311`, by the user's GitHub
+  account as author and committer, with no co-author lines. It has not been pushed.
+- The branch `feature/route-memory` was created from it.
+
+### What was built
+
+| File | What it is |
+|---|---|
+| `www/js/route-memory.js` (new) | The rules, with no screen code: GPS filtering, gaps, smoothing and simplifying, distance and time, matching saved routes to a trip, comparing them with the map's routes, statuses, the road check, and the share message. Runs in the app and in the Node tests. |
+| `www/js/route-ui.js` (new) | The screens: recording bar (Pause, Resume, Stop), the preview and Save, My saved routes, Share, links shared with you, and "Suggest another way" during the ride. |
+| `www/js/maps.js` (changed) | Saved routes join the route list after the map's routes; Valhalla map matching (`/trace_route`, `/trace_attributes`) checks a recorded path; a map layer for recorded, saved and suggested lines; an agreed change of route moves the rest of the (simulated) ride onto the new way. |
+| `www/js/app.js`, `picks.js`, `native.js`, `index.html`, `css/app.css` (changed) | "My saved route" cards; saved routes are never the smart pick; their tags and reviews stay on the phone; menu entries; ride-screen buttons; Android Back closes the new sheets. |
+| `www/route.html`, `www/js/route-page.js` (new) | The public page a share link opens (`/route#<id>`): the route on a map, its details and warnings, "Open in the Rider's Stop app" on Android, "Use it in Rider's Stop on the web", and "Report a problem". |
+| `worker/src/shares.js` (new), `worker/src/index.js`, `worker/wrangler.toml` (changed) | Share links in the existing Worker and SQLite Durable Object (see `worker/README.md`). |
+| `android/app/src/main/AndroidManifest.xml` (changed) | Opens the app for `ridersstop://route/<id>` links. |
+| `package.json`, `package-lock.json` (changed) | The official `@capacitor/share` plugin (9.0.3, MIT, free) for the Android share sheet. |
+
+### How it works
+
+- **Recording** (real GPS, foreground only):
+  - Readings less accurate than 35 m are dropped, and so are jumps faster than about 160 km/h.
+  - Wobble while standing still is ignored, but that time still counts.
+  - No reading for 25 s, or a 250 m jump, is a signal gap. Pausing and the app going to the
+    background also leave a gap.
+  - The path is lightly smoothed and simplified, and the screen is kept on if the phone allows it.
+- **Gaps:**
+  - A gap is never joined by a straight line. It's filled with the map's road route between its
+    two ends, and drawn dashed and marked as such.
+  - If it can't be filled (for example offline), the route can't be saved until "Try again"
+    works.
+  - Paused time isn't counted in the travel time; signal gaps are.
+- **Saving:**
+  - Saved on this phone only: name, from and to, the path, distance, travel time, date, vehicle
+    type, status and the road check.
+  - A new recording with the same ends and length can be added as another trip on that route.
+- **Road check:** Valhalla map matching for the vehicle type.
+  - "Matches the road map" when the matched length is within 10% of the recording.
+  - The notes come from OpenStreetMap road data: narrow lanes or service roads, unpaved,
+    private, or a lane not meant for cars.
+  - A path driven the wrong way on a one-way street doesn't match, and is flagged.
+- **Statuses:**
+  - Personally recorded.
+  - Travelled repeatedly (3 trips within 180 days).
+  - Temporarily unavailable (set by the owner, for 14 days).
+  - Shared with you.
+  - "Community verified" exists in the data, but nothing sets it: that needs real accounts.
+- **In route choice:**
+  - A saved route appears when both ends are within 300 m of the trip's ends.
+  - Its card shows the map estimate, your observed time, the difference from the fastest map
+    route, the road notes and "Shorter isn't always better".
+  - It is never the smart pick.
+- **Another way during the ride:**
+  - It compares the rest of the current route with saved routes that pass near the car and with
+    the map's routes from where the car is.
+  - The rider sees the distance and time difference and whether the way is verified, on the map,
+    and decides.
+  - Nothing changes without agreement, and the fare doesn't change.
+  - It is labelled as made on this phone, because rides are simulated.
+- **Sharing:**
+  - The sheet says that anyone with the link can see the route, and what isn't shared.
+  - The name is included only if chosen, and the first and last 150 m are hidden by default.
+  - The link lasts 1, 7 or 30 days.
+  - The message goes through the Android share sheet, WhatsApp, Telegram, SMS or Copy.
+  - The owner can see views and problem reports, and remove a link. Removal deletes the route
+    from the server.
+
+### Tests and results (26 Dec)
+
+| Test | What it covers | Result |
+|---|---|---|
+| `tests/routes/route-memory.test.js` (new, `npm run test:routes`) | The rules, with **simulated** GPS readings along a real road route saved from Valhalla (`tests/routes/fixtures`), including noise, bad readings, pauses and gaps | 16/16 passed |
+| `tests/app/test16.js` (new) | The real page and app code in jsdom with a mocked map and simulated GPS, and the **real Worker code running locally** for share links: record, pause, gap, preview, save, road check, route choice, travelled again, unfillable gap, another way (reject and accept), share, the web page, opening in the app, views, reports, removing, deleting, private routes not findable | 85/85 passed |
+| `worker/test/share-tests.mjs` (new) | Share links in the local Worker runtime: ids and keys, input checks, owner-only removal, reports, limits, logs, restart | 56/56 passed |
+| `tests/app/test17.js` (new, live, `npm run test:live`) | The app's road check and gap filling against the **real** Valhalla server | 6/6 passed (including the wrong-way one-way check) |
+
+- `npm test` passed in full: rules 28/28 and 16/16, app tests 13/13 files, Worker 108/108 and
+  56/56. Exit code 0.
+- As a one-off check, test5 to test10 were also run with the new scripts loaded. They finished
+  with no errors.
+
+**Not tested on a phone.** Real GPS on the road, Android's share sheet, WhatsApp opening a link
+and the `ridersstop://` link need a new debug build (it runs `cap sync`, which adds the share
+plugin) and `DEVICE_TEST_CHECKLIST.md` section 11.
+
+### Not done, or needs more
+
+- Share links work only after the Worker with `src/shares.js` and the website with `route.html`
+  are deployed. Neither has been deployed.
+- Recording only works while the app is open. Background recording needs a foreground service
+  plugin and a new Android permission.
+- There are no driver accounts or driver app, so the driver's suggestion is made on the rider's
+  phone. A real version needs accounts and a server connection between the two phones.
+- "Community verified" needs real accounts, so that confirmations from different people can be
+  trusted.
+- Without real sign-in, the owner of a link is whoever holds its key: that phone only. If the
+  app's data is cleared, links made from it can't be removed any more, but they still expire.
+- The share link opens the Android app only from the web page's button. Opening `https://` links
+  directly in the app needs verified App Links (`assetlinks.json`), which were not set up.
+- No map image is attached to shared messages; the link opens a map instead.
+
+Nothing has been pushed, and the Worker, the website and the APK were not deployed or rebuilt.

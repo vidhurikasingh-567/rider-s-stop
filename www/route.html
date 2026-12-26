@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Shared route · Rider's Stop</title>
+<script src="js/theme.js"></script>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  html, body.route-page{ height:auto; }
+  body.route-page{ overflow:auto; background:var(--paper); color:var(--ink); margin:0; }
+  .rp-wrap{ max-width:640px; margin:0 auto; padding:calc(var(--sa-top) + 14px) 16px calc(var(--sa-bottom) + 24px); }
+  .rp-head{ display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .rp-head a{ font-family:'Fredoka'; font-weight:600; font-size:20px; color:var(--ink); text-decoration:none; }
+  .rp-head span{ font-size:13px; color:var(--ink-soft); }
+  #rp-map{ height:52vh; min-height:280px; border-radius:16px; overflow:hidden; background:var(--line); }
+  .rp-card{ background:var(--paper-raised); border-radius:16px; padding:14px; margin-top:12px; box-shadow:var(--shadow); }
+  .rp-card h1{ font-family:'Fredoka'; font-weight:600; font-size:21px; margin:0 0 4px; }
+  .rp-report select{ min-height:40px; border-radius:10px; border:1.5px solid var(--line); background:var(--paper-raised); color:var(--ink); padding:0 8px; }
+</style>
+</head>
+<body class="route-page">
+<div class="rp-wrap">
+  <div class="rp-head"><a href="./">Rider's Stop</a><span>Shared route</span></div>
+  <div id="rp-map" role="img" aria-label="Map of the shared route"></div>
+  <div class="rp-card" id="rp-card"><p class="rm-small">Opening the shared route…</p></div>
+  <p class="rm-small">Map © OpenStreetMap contributors · OpenFreeMap. Routes are recorded by Rider’s Stop users and may be out of date.</p>
+</div>
+<script src="js/config.js"></script>
+<script src="js/route-memory.js"></script>
+<script src="js/route-page.js"></script>
+</body>
+</html>

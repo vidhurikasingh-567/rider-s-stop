@@ -5,7 +5,9 @@
 //                  main search without the Worker); recent + saved places on the phone;
 //                  OpenStreetMap's Nominatim for one-off lookups only. Photon / Nominatim
 //                  also give the address of a tapped point.
-//   Routes:        Valhalla (up to 3 routes, distance, estimated time)
+//   Routes:        Valhalla (up to 3 routes, distance, estimated time), plus your own saved
+//                  routes for the same trip (js/route-memory.js, js/route-ui.js); Valhalla's
+//                  map matching (trace_route / trace_attributes) checks recorded routes
 // Also: live GPS position, tap / drag to pick, distance-based fares (app.js).
 // If the map is switched off in www/js/config.js, or can't load (offline, no WebGL),
 // the built-in demo map stays.
@@ -123,7 +125,10 @@
     S.map.on('click', onMapClick);
 
     S.live = true;
-    window.liveMaps = { suggest, confirmTrip, tripReady };
+    window.liveMaps = { suggest, confirmTrip, tripReady,
+      // for js/route-ui.js (recorded and saved routes)
+      drawOverlay, clearOverlay, fitPoints, traceCheck, routesBetween, chosenPoints,
+      ridePosition, rerouteRide, refreshRoutes: () => scheduleRoutes(0), setPlaces };
     $('use-my-location').hidden = false;
     $('map-tap-row').hidden = false;
     $('night-note-text').textContent = 'Night trip · check rider reviews';
@@ -202,6 +207,7 @@
     // tapping the map to move Pickup / Drop only makes sense while planning
     $('map-tap-row').hidden = !(step === 'plan' || step === 'vehicle' || step === 'compare');
     if (!captainStep) moveCaptain(-1);
+    if (step === 'plan') S.reroute = null;   // a new trip starts on its own route
     if (step === 'ride') setTimeout(showRide, 140); else clearRide();
     setTimeout(captainStep && S.captain ? fitCaptain : fitToRoute, 120);
     if (step === 'plan' || step === 'vehicle' || step === 'compare'){ if (S.gps.allowed) startWatch(); }
@@ -217,6 +223,7 @@
     S.map.once('style.load', () => {
       addRouteLayers();
       styleRoutes(selectedRoute);   // app.js state
+      if (S.overlays) drawOverlay('_', []);   // recorded / saved / suggested lines
       if (S.gps.last) drawGps();
     });
   }
@@ -625,6 +632,15 @@
     scheduleRoutes(0);
   }
 
+  // a saved route's two ends become Pickup and Drop (a deliberate choice, like a saved place)
+  function setPlaces(from, to){
+    [['from', from], ['to', to]].forEach(([w, p]) => {
+      S[w].picked = p.label; S[w].provider = 'saved';
+      setPoint(w, { lat: p.lat, lng: p.lng }, p.label);
+    });
+    updatePlaceAttribution();
+  }
+
   // Tap, drag or GPS: set the point now, then fill in the street address.
   async function pinAt(which, ll, fromTap){
     setPoint(which, ll, 'Pinned location');
@@ -721,8 +737,11 @@
     if (!list.length){ setStatus('No driving route found between these places.', 'warn'); return; }
 
     setStatus('');
-    S.routes = list;
+    S.reroute = null;
+    // your saved routes for this trip are added after the map's routes (never ranked above them)
+    const saved = (window.routeMemory && window.routeMemory.candidatesFor) ? window.routeMemory.candidatesFor(o, d, list) : [];
     const fastest = list.reduce((best, r, i) => r.sec < list[best].sec ? i : best, 0);
+    S.routes = list.concat(saved);
     const cards = list.map((r, i) => ({
       id: r.id,
       name: r.name,
@@ -734,19 +753,22 @@
       dayRank: i === fastest ? 1 : 99,
       nightRank: null,                         // no evening recommendation without rider data
       aiType: i === fastest ? 'fastest-live' : 'alt-live',
-    }));
+    })).concat(saved.map(r => ({
+      id: r.id, name: r.name, eta: Math.max(1, Math.round(r.sec / 60)), dist: (r.meters / 1000).toFixed(1), distKm: r.meters / 1000,
+      live: true, light: null, foot: null, dayRank: 99, nightRank: null, aiType: 'saved', saved: r.saved,
+    })));
     drawRoutes();
     setLiveRoutes(cards);   // app.js: re-renders route cards, vehicle fares, checkpoints
     fitToRoute();
   }
 
-  async function valhallaRoutes(o, d){
+  async function valhallaRoutes(o, d, costing){
     const res = await fetch(M.routingUrl.replace(/\/+$/, '') + '/route', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         locations: [{ lat: o.lat, lon: o.lng }, { lat: d.lat, lon: d.lng }],
-        costing: 'auto', alternates: 2, units: 'kilometers',
+        costing: costing || 'auto', alternates: 2, units: 'kilometers',
         directions_type: 'maneuvers', language: 'en-US',
       }),
     });
@@ -792,6 +814,74 @@
       out.push({ lat: lat / 1e6, lng: lng / 1e6 });
     }
     return out;
+  }
+
+  // ---------------------------------------------------------------- recorded / saved routes
+  // Valhalla map matching: does a recorded path follow roads this vehicle can use?
+  // Returns { trip: summary or null, edges } (edges: road class, surface, use, lanes …).
+  async function traceCheck(points, costing){
+    const base = M.routingUrl.replace(/\/+$/, '');
+    // the public server accepts long shapes, but a few hundred points are plenty to match
+    const step = Math.max(1, Math.ceil(points.length / 400));
+    const shape = points.filter((p, i) => i % step === 0 || i === points.length - 1).map(p => ({ lat: p.lat, lon: p.lng }));
+    const post = async (path, body) => {
+      const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || ('trace ' + res.status)), { code: data.error_code, status: res.status });
+      return data;
+    };
+    const opts = { shape, costing: costing || 'auto', shape_match: 'map_snap', units: 'kilometers' };
+    let trip = null;
+    try{ trip = (await post('/trace_route', opts)).trip; }
+    catch(e){ if (!(e.status >= 400 && e.status < 500)) throw e; }   // 4xx: couldn't match (that's a result)
+    let edges = [];
+    if (trip){
+      const ta = await post('/trace_attributes', Object.assign({}, opts, { filters: { action: 'include',
+        attributes: ['edge.road_class', 'edge.use', 'edge.surface', 'edge.unpaved', 'edge.length', 'edge.lane_count', 'edge.destination_only'] } }));
+      edges = ta.edges || [];
+    }
+    return { trip: trip ? trip.summary : null, shape: trip && trip.legs && trip.legs[0] ? decodePolyline6(trip.legs[0].shape || '') : null, edges };
+  }
+
+  // road routes between two points (gap filling, and other ways from where the ride is)
+  async function routesBetween(a, b, costing){
+    return valhallaRoutes(a, b, costing);
+  }
+
+  function chosenPoints(){ return { from: S.from.location, to: S.to.location, fromLabel: $('from').value.trim(), toLabel: $('to').value.trim() }; }
+
+  // extra lines on the map: a recording, a saved route preview or a suggested other way.
+  // parts: [{ src:'gps'|'map'|'none'|'proposal'|'saved', points }]
+  function addOverlayLayer(){
+    if (S.map.getSource('rs-overlay')) return;
+    S.map.addSource('rs-overlay', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    S.map.addLayer({ id: 'rs-overlay-casing', type: 'line', source: 'rs-overlay', filter: ['!=', ['get', 'src'], 'none'],
+      layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#FFFFFF', 'line-width': 9, 'line-opacity': 0.9 } });
+    S.map.addLayer({ id: 'rs-overlay-solid', type: 'line', source: 'rs-overlay', filter: ['in', ['get', 'src'], ['literal', ['gps', 'saved']]],
+      layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#059669', 'line-width': 5 } });
+    S.map.addLayer({ id: 'rs-overlay-dash', type: 'line', source: 'rs-overlay', filter: ['in', ['get', 'src'], ['literal', ['map', 'proposal']]],
+      layout: { 'line-join': 'round' }, paint: { 'line-color': ['case', ['==', ['get', 'src'], 'proposal'], '#EA580C', '#059669'], 'line-width': 5, 'line-dasharray': [1.5, 1.2] } });
+    S.map.addLayer({ id: 'rs-overlay-gap', type: 'line', source: 'rs-overlay', filter: ['==', ['get', 'src'], 'none'],
+      layout: { 'line-cap': 'round' }, paint: { 'line-color': '#9CA3AF', 'line-width': 2, 'line-dasharray': [0.5, 2] } });
+  }
+  function drawOverlay(name, parts){
+    if (!S.map) return false;
+    addOverlayLayer();
+    S.overlays = S.overlays || {};
+    S.overlays[name] = parts || [];
+    const features = [];
+    Object.keys(S.overlays).forEach(k => S.overlays[k].forEach(p => {
+      if (p.points && p.points.length > 1) features.push({ type: 'Feature', properties: { src: p.src, set: k }, geometry: { type: 'LineString', coordinates: p.points.map(lngLat) } });
+    }));
+    S.map.getSource('rs-overlay').setData({ type: 'FeatureCollection', features });
+    return true;
+  }
+  function clearOverlay(name){ if (S.overlays && S.overlays[name]){ delete S.overlays[name]; drawOverlay('_', []); delete S.overlays._; } }
+  function fitPoints(pts){
+    if (!S.map || !pts || !pts.length) return;
+    const b = new S.lib.LngLatBounds(lngLat(pts[0]), lngLat(pts[0]));
+    pts.forEach(p => b.extend(lngLat(p)));
+    S.map.fitBounds(b, { padding: mapPadding(), maxZoom: 16, duration: 400 });
   }
 
   function routeError(e){
@@ -908,6 +998,36 @@
     const r = S.routes.find(x => x.id === selectedRoute) || S.routes[0];   // app.js state
     return r && r.path.length > 1 ? r.path : null;
   }
+  // The point at fraction f of the ride. After the rider agrees to another way at fraction
+  // at0, the part already travelled stays and the rest follows the new path.
+  function ridePoint(path, f){
+    const rr = S.reroute;
+    if (!rr || rr.routeId !== selectedRoute) return pointAt(path, f);
+    if (f <= rr.at0) return pointAt(rr.done, rr.at0 ? f / rr.at0 : 1);
+    return pointAt(rr.rest, (f - rr.at0) / (1 - rr.at0));
+  }
+  function ridePosition(){
+    if (!S.ride) return null;
+    const path = S.ride.path;
+    const rr = S.reroute && S.reroute.routeId === selectedRoute ? S.reroute : null;
+    return { at: S.ride.at, here: ridePoint(path, S.ride.at), path: rr ? rr.done.concat(rr.rest) : path, rerouted: !!rr };
+  }
+  // the rider agreed: from where the car is, follow restPath to the drop
+  function rerouteRide(restPath){
+    if (!S.ride || !restPath || restPath.length < 2) return false;
+    const at0 = S.ride.at, here = ridePoint(S.ride.path, at0);
+    const before = S.reroute && S.reroute.routeId === selectedRoute ? S.reroute : null;
+    // the travelled part: the route up to here
+    const done = [];
+    const N = 60;
+    for (let i = 0; i <= N; i++) done.push(ridePoint(S.ride.path, at0 * i / N));
+    S.reroute = { routeId: selectedRoute, at0: Math.min(0.999, at0), done: done.concat([here]), rest: [here].concat(restPath.slice(1)), previous: before };
+    clearOverlay('proposal');
+    drawOverlay('ride-rest', [{ src: 'proposal', points: S.reroute.rest }]);
+    // move the remaining checkpoint markers onto the new path
+    S.ride.markers.forEach((m, i) => m.setLngLat(lngLat(ridePoint(S.ride.path, CHECKPOINTS[i].at))));
+    return true;
+  }
 
   // the point a fraction f (0..1) of the way along a path
   function pointAt(path, f){
@@ -943,17 +1063,19 @@
       el.textContent = String.fromCharCode(65 + i);
       el.title = cp.name;
       el.addEventListener('click', ev => { ev.stopPropagation(); goToCheckpoint(cp.id); });   // app.js
-      S.ride.markers.push(new S.lib.Marker({ element: el, anchor: 'center' }).setLngLat(lngLat(pointAt(path, cp.at))).addTo(S.map));
+      S.ride.markers.push(new S.lib.Marker({ element: el, anchor: 'center' }).setLngLat(lngLat(ridePoint(path, cp.at))).addTo(S.map));
     });
     const car = document.createElement('div');
     car.className = 'captain-marker riding';
     car.title = 'Your ride';
     car.innerHTML = '<svg class="icon" viewBox="0 0 24 24"><use href="#i-car"/></svg>';
-    S.ride.car = new S.lib.Marker({ element: car, anchor: 'center' }).setLngLat(lngLat(pointAt(path, S.ride.at))).addTo(S.map);
+    S.ride.car = new S.lib.Marker({ element: car, anchor: 'center' }).setLngLat(lngLat(ridePoint(path, S.ride.at))).addTo(S.map);
+    if (S.reroute && S.reroute.routeId === selectedRoute) drawOverlay('ride-rest', [{ src: 'proposal', points: S.reroute.rest }]);
     styleRideMarkers();
   }
 
   function clearRide(){
+    clearOverlay('ride-rest');
     if (!S.ride) return;
     if (S.ride.anim) cancelAnimationFrame(S.ride.anim);
     S.ride.markers.forEach(m => m.remove());
@@ -974,7 +1096,7 @@
     if (!S.ride) return;
     styleRideMarkers();
     const from = S.ride.at, path = S.ride.path;
-    const target = pointAt(path, at);
+    const target = ridePoint(path, at);
     S.map.easeTo({ center: lngLat(target), zoom: Math.max(S.map.getZoom ? S.map.getZoom() : 14, 14), padding: mapPadding(), duration: 700 });
     if (S.ride.anim) cancelAnimationFrame(S.ride.anim);
     const t0 = performance.now(), ms = 1100;
@@ -982,7 +1104,7 @@
       const k = Math.min(1, (now - t0) / ms);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;   // ease in-out
       S.ride.at = from + (at - from) * e;
-      S.ride.car.setLngLat(lngLat(pointAt(path, S.ride.at)));
+      S.ride.car.setLngLat(lngLat(ridePoint(path, S.ride.at)));
       S.ride.anim = k < 1 ? requestAnimationFrame(step) : null;
     };
     S.ride.anim = requestAnimationFrame(step);

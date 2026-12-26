@@ -1,6 +1,6 @@
 // Runs the app tests in tests/app against www/ (jsdom; maps, search and routing are mocked).
 //   node tests/run-app-tests.js          all offline app tests (used by "npm test")
-//   node tests/run-app-tests.js --live   only the optional live test (test13); see tests/README.md
+//   node tests/run-app-tests.js --live   only the optional live tests (test13, test17); see tests/README.md
 //
 // test.js and test3.js are legacy (see tests/README.md) and are not run here.
 // A test counts as failed if it exits with an error, prints a "FAIL" line, or reports page errors
@@ -25,10 +25,12 @@ const offline = [
   ['test12.js', 'search result labels (current maps.js)', [path.join(www, 'js', 'maps.js')]],
   ['test14.js', 'no-map fallback and the demo-login label'],
   ['test15.js', 'driver ratings, fair fares, complaints, review page (demo)'],
+  ['test16.js', 'route recording, saved routes, another way, share links (local Worker)'],
 ];
 const liveTests = [
   ['test13.js', 'LIVE: real Worker cache, Valhalla and Photon (optional)',
     [process.env.RIDERS_STOP_WORKER_SECRETS || path.join(os.homedir(), '.riders-stop', 'worker-secrets.txt')]],
+  ['test17.js', 'LIVE: road check and gap filling with the real Valhalla'],
 ];
 
 const tests = live ? liveTests : offline;

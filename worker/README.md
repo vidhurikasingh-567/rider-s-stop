@@ -25,6 +25,30 @@ App / website ──POST /v1/autocomplete──▶ Worker ──(adds key)──
 | Admin | `GET /v1/admin/status` with `Authorization: Bearer <ADMIN_TOKEN>` (at least 32 characters, compared in constant time). It's read-only, and there is no reset or credit control at all. 5 wrong tries from one IP lock it for about 10 minutes. |
 | Cache | Answers are kept for 24 h (`CACHE_TTL_SECONDS`), keyed by a SHA-256 hash of the normalised search. Every cached answer is stored **with its attribution** and returned with it, and the app shows it wherever cached or recent places appear. See "Caching and attribution" below. |
 
+## Shared route links (added 26 Dec 2026, not deployed yet)
+
+The same Worker and the same SQLite Durable Object also keep **shared route links**
+(`src/shares.js`). Nothing else is added: no new service, no paid plan.
+
+| Request | What it does |
+|---|---|
+| `POST /v1/routes` | Stores one route that a user chose to share. Returns `{ id, key, expiresAt }`. Only the app and the website (allowed origins) can create links. |
+| `GET /v1/routes/<id>` | Anyone with the link can view the route. With `X-Share-Key` (the owner's key): views and reports too. |
+| `DELETE /v1/routes/<id>` | With `X-Share-Key`: removes the link and deletes the route. |
+| `POST /v1/routes/<id>/report` | `{ "reason": "closed" | "one-way" | "private" | "unsafe" | "wrong" }`: one report per network per link per day. |
+
+| Area | What it does |
+|---|---|
+| Ids and keys | The link id is 128 random bits and can't be guessed. The owner key is 256 random bits; only its SHA-256 hash is stored. |
+| Stored | Only the shared route: name, the two labels, the path, distance, times, status, road notes, vehicle type, month recorded, and a name only if the owner chose to include it. No account, device id, times of day, live location or other trips. |
+| Checks | JSON ≤ 64 KB, at most 5,000 points, all inside India, 50 m to 300 km. Unknown fields refused. The server measures the distance itself. "Community verified" can't be claimed by a client. The road check is labelled as the sender's. |
+| Expiry and removal | 1, 7 (default) or 30 days. On removal or expiry the route itself is deleted; a small record stays for 30 days so the link can say "removed" or "expired". |
+| Limits | `SHARE_PER_IP_DAY` (20 new links), `SHARE_MAX_ACTIVE` (2,000 live links), `SHARE_READ_PER_IP_MINUTE` (60 views). |
+| Sign-in | With `REQUIRE_AUTH="true"`, creating a link needs a Firebase token; viewing never does (the link is the permission). In development mode there are no accounts, so the owner is "whoever holds the key", which stays on the phone that made the link. |
+| Logs | Event names and results only: no route names, places, paths or keys. |
+
+Tests: `node test/share-tests.mjs` (also part of `npm test`), against the local runtime.
+
 ## Caching and attribution (checked 24 Dec 2026)
 
 * Geoapify's Geocoding API page (geoapify.com/geocoding-api, FAQ "Do your terms & conditions allow

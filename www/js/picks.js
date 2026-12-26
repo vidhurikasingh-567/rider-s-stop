@@ -67,10 +67,12 @@ function scoreRoute(r, fastestEta, night){
 
 // The best route, or null when there's not enough to go on.
 function routePick(){
-  if (!routes.length) return null;
+  // your own saved routes are shown with their facts, but never picked for you
+  const pool = routes.filter(r => !r.saved);
+  if (!pool.length) return null;
   const night = pickIsNight();
-  const fastest = Math.min(...routes.map(r => r.eta));
-  const scored = routes.map(r => scoreRoute(r, fastest, night)).sort((a, b) => b.score - a.score);
+  const fastest = Math.min(...pool.map(r => r.eta));
+  const scored = pool.map(r => scoreRoute(r, fastest, night)).sort((a, b) => b.score - a.score);
   const best = scored[0];
   const totalReports = scored.reduce((s, x) => s + x.reports, 0);
   if (totalReports === 0){

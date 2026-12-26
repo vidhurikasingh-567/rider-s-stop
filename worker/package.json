@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "test": "node test/run-tests.mjs"
+    "test": "node test/run-tests.mjs && node test/share-tests.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

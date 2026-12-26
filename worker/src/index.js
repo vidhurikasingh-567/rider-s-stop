@@ -5,6 +5,7 @@
 //   POST, so search text and coordinates are never part of a URL that could end up in logs.
 // GET /v1/health          → { ok, authMode }   (no counts)
 // GET /v1/admin/status    → today's counts; needs  Authorization: Bearer <ADMIN_TOKEN>
+// /v1/routes…             shared route links: create, view, revoke, report (see src/shares.js)
 //
 // Safeguards (see worker/README.md):
 //   * The Geoapify key is only read from the GEOAPIFY_KEY secret and is never returned or logged.
@@ -19,6 +20,7 @@
 //     coordinates, IP addresses, tokens or keys.
 import { DurableObject } from 'cloudflare:workers';
 import { authenticate } from './auth.js';
+import { handleShares, shareCors, shareTables, shareSweep, shareMethods } from './shares.js';
 
 const GEOAPIFY_DEFAULT = 'https://api.geoapify.com';
 const CREDIT_COST = { autocomplete: 1 };     // every Geoapify endpoint must be listed here
@@ -287,6 +289,13 @@ export default {
         if (request.method !== 'POST') return json(405, { error: 'method_not_allowed' }, cors);
         return await autocomplete(request, env, cors);
       }
+      if (url.pathname === '/v1/routes' || url.pathname.startsWith('/v1/routes/')){
+        const sc = shareCors(request.headers.get('Origin'), allowedOrigins(env));
+        const ipHashOf = req => hmacHex(env.IP_SALT, 'ip:' + (req.headers.get('CF-Connecting-IP') || 'unknown'));
+        const res = await handleShares(request, env, url, sc, ipHashOf);
+        if (res) return res;
+        return json(404, { error: 'not_found' }, sc);
+      }
       if (url.pathname === '/v1/health' && request.method === 'GET'){
         return json(200, { ok: true, authMode: env.REQUIRE_AUTH === 'true' ? 'required' : 'development-anonymous' }, cors);
       }
@@ -315,6 +324,7 @@ export class QuotaStore extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS counters(key TEXT PRIMARY KEY, n INTEGER NOT NULL, expires INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, body TEXT NOT NULL, expires INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, v INTEGER NOT NULL)`);
+    shareTables(this.sql);
     this.lastSweep = 0;
   }
 
@@ -336,6 +346,7 @@ export class QuotaStore extends DurableObject {
     this.sql.exec(`DELETE FROM counters WHERE expires < ?`, now);
     this.sql.exec(`DELETE FROM cache WHERE expires < ?`, now);
     this.sql.exec(`DELETE FROM credits WHERE day < ?`, utcDay(now - 31 * 864e5));
+    shareSweep(this.sql, now);
   }
 
   _reserve(cost, now){
@@ -446,3 +457,6 @@ export class QuotaStore extends DurableObject {
     });
   }
 }
+
+// shared route links: their store methods live in shares.js
+Object.assign(QuotaStore.prototype, shareMethods);

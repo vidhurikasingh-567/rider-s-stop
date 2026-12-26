@@ -37,6 +37,18 @@ Only if the app ever goes beyond a demo:
 - [ ] The demo review page (`_review-demo.html`, `js/review-demo.js`) stays off the website
       (hosting ignore list). It is still copied into the APK, unlinked; remove it from release builds.
 
+## Route recording and share links (since 26 Dec 2026)
+- [ ] Deploy the Worker with `src/shares.js` and the website with `route.html` before telling
+      anyone about share links (both need approval). Then test a link end to end.
+- [ ] With real sign-in: require a token to create links (`REQUIRE_AUTH = "true"`) and tie links
+      to accounts, so the owner can remove them from any device.
+- [ ] Review `SHARE_PER_IP_DAY`, `SHARE_MAX_ACTIVE` and `SHARE_READ_PER_IP_MINUTE`.
+- [ ] Decide on background recording (foreground service, new permission, Play Store declaration).
+- [ ] Optional: verified Android App Links (`.well-known/assetlinks.json`) so `https` links open
+      the app directly.
+- [ ] Add the route pages and share links to the privacy policy: what is stored, for how long,
+      and that anyone with a link can see the route.
+
 ## Costs
 - [ ] Cloudflare: Workers **Free** plan, no payment method.
 - [ ] Geoapify: **Free** plan, no payment method. The Worker cap (`DAILY_CREDIT_LIMIT`) stays below

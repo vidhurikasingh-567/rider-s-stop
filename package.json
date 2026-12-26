@@ -12,8 +12,9 @@
     "build:release": "npm run sync && cd android && .\\gradlew.bat assembleRelease",
     "build:bundle": "npm run sync && cd android && .\\gradlew.bat bundleRelease",
     "deploy:web": "firebase deploy --only hosting",
-    "test": "npm run test:fairness && npm run test:app && npm run test:worker",
+    "test": "npm run test:fairness && npm run test:routes && npm run test:app && npm run test:worker",
     "test:fairness": "node --test tests/fairness/",
+    "test:routes": "node --test tests/routes/",
     "test:app": "node tests/run-app-tests.js",
     "test:worker": "npm --prefix worker test",
     "test:live": "node tests/run-app-tests.js --live"
@@ -28,6 +29,7 @@
     "@capacitor/app": "^9.0.3",
     "@capacitor/core": "^9.2.0",
     "@capacitor/geolocation": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
     "@capacitor/splash-screen": "^9.0.3",
     "firebase": "^13.5.1",
     "maplibre-gl": "^6.23.1"

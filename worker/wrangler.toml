@@ -49,5 +49,10 @@ USER_PER_DAY = "500"          # verified Firebase users only (when sign-in is re
 CACHE_TTL_SECONDS = "86400"   # server cache of repeated searches
 PROVIDER_TIMEOUT_MS = "4000"
 
+# Shared route links (stored in the same SQLite Durable Object; free plan).
+SHARE_PER_IP_DAY = "20"            # new links per IP per day
+SHARE_MAX_ACTIVE = "2000"          # live links in total
+SHARE_READ_PER_IP_MINUTE = "60"    # link views per IP per minute
+
 # Who may call from a browser / the app WebView. An extra filter, NOT authentication.
 ALLOWED_ORIGINS = "https://rider-s-stop-cd277.web.app,https://rider-s-stop-cd277.firebaseapp.com,https://localhost,http://localhost,capacitor://localhost,http://localhost:8080,http://127.0.0.1:8080"
