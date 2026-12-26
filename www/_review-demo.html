@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rider's Stop · Review console (demo)</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  html, body.review{ height:auto; }
+  body.review{ display:block; max-width:1100px; margin:0 auto; padding:16px; overflow:auto; background:var(--paper); color:var(--ink); font-size:14px; }
+  .rv-banner{ padding:12px 14px; border-radius:12px; background:var(--warn-soft); color:var(--warn); font-weight:700; line-height:1.45; }
+  .rv-banner small{ display:block; font-weight:500; color:var(--ink); margin-top:4px; }
+  .rv-tabs{ display:flex; gap:8px; margin:14px 0; flex-wrap:wrap; }
+  .rv-tabs button, .rv-btn{ font:inherit; font-size:13px; font-weight:600; padding:7px 12px; border-radius:999px; border:1.5px solid var(--line); background:var(--paper-raised); color:var(--ink); cursor:pointer; }
+  .rv-tabs button[aria-selected="true"]{ border-color:var(--accent); color:var(--accent-ink); }
+  .rv-btn.warn{ border-color:var(--warn); color:var(--warn); }
+  .rv-btn.good{ border-color:var(--good); color:var(--good); }
+  .rv-sec{ margin:18px 0; }
+  .rv-sec h2{ font-size:16px; margin:0 0 8px; }
+  .rv-card{ border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:8px 0; background:var(--paper-raised); }
+  .rv-row{ display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; }
+  .rv-muted{ opacity:.7; font-size:12.5px; }
+  .rv-flag{ display:inline-block; padding:2px 8px; border-radius:999px; background:var(--warn-soft); color:var(--warn); font-size:12px; margin:2px 4px 2px 0; }
+  .rv-ok{ display:inline-block; padding:2px 8px; border-radius:999px; background:var(--good-soft); color:var(--good); font-size:12px; }
+  .rv-act{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center; }
+  .rv-act input{ flex:1 1 220px; font:inherit; font-size:13px; padding:7px 10px; border-radius:10px; border:1px solid var(--line); background:var(--paper); color:var(--ink); }
+  .rv-msg{ font-size:12.5px; font-weight:600; }
+  table.rv{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.rv th, table.rv td{ text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  select.rv-sel{ font:inherit; padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:var(--paper); color:var(--ink); }
+  .rv-audit{ font-family:ui-monospace, monospace; font-size:12px; line-height:1.5; max-height:360px; overflow:auto; }
+</style>
+</head>
+<body class="review">
+  <div class="rv-banner" role="note">
+    Demo review console · no real sign-in, no real enforcement
+    <small>For showing the rules only. Anyone who opens this page acts as "demo admin" or as a demo driver, and every
+      change stays in this browser. A real admin console needs real sign-in with admin rights and a server that keeps
+      the records. This page isn't part of the deployed website. Open it at the same address as the app
+      (for example <code>npm run serve</code>) to see the app's demo data.</small>
+  </div>
+  <div class="rv-tabs" role="tablist">
+    <button type="button" role="tab" id="tab-admin" aria-selected="true" onclick="showTab('admin')">Admin review</button>
+    <button type="button" role="tab" id="tab-driver" aria-selected="false" onclick="showTab('driver')">Driver view</button>
+    <button type="button" class="rv-btn" onclick="reloadData()">Reload data</button>
+    <button type="button" class="rv-btn warn" onclick="resetData()">Reset demo data</button>
+  </div>
+  <main id="rv-admin"></main>
+  <main id="rv-driver" hidden></main>
+
+  <script src="js/fairness.js"></script>
+  <script src="js/fairness-demo.js"></script>
+  <script src="js/review-demo.js"></script>
+</body>
+</html>

@@ -24,6 +24,7 @@ const offline = [
   ['test11.js', 'place search with a simulated Worker, Photon and network'],
   ['test12.js', 'search result labels (current maps.js)', [path.join(www, 'js', 'maps.js')]],
   ['test14.js', 'no-map fallback and the demo-login label'],
+  ['test15.js', 'driver ratings, fair fares, complaints, review page (demo)'],
 ];
 const liveTests = [
   ['test13.js', 'LIVE: real Worker cache, Valhalla and Photon (optional)',

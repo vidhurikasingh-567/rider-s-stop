@@ -38,6 +38,55 @@
   function activeNearby(){ return womenOnly ? nearbyWomenDrivers : nearbyDrivers; }
   function vehicleName(){ return (VEHICLES.find(v => v.id === selectedVehicle) || VEHICLES[0]).name; }
 
+  // ---- driver ratings, fair fares and complaints (rules: js/fairness.js; demo data: js/fairness-demo.js) ----
+  // DEMO: the rules run on this phone with made-up, labelled demo data. Real enforcement, real
+  // discounts and real admin decisions need a server, real sign-in and real driver accounts.
+  // Without those two files the app behaves exactly as before.
+  const FX = window.RSFairness, FD = window.RSFairnessDemo;
+  const fairOn = !!(FX && FD);
+  let fairStore = null;
+  let currentRideId = null;   // the finished ride on the Rate step (for its rating and complaints)
+  function fair(){ if (!fairOn) return null; if (!fairStore) fairStore = FD.load(Date.now()); return fairStore; }
+  function fairSave(){ if (fairOn) FD.save(); }
+  function allDemoDrivers(){ return timedDrivers.concat(womenDrivers, nearbyDrivers, nearbyWomenDrivers); }
+  // The rating shown comes from the valid ratings in the rolling window, not from a fixed number.
+  function applyDriverRatings(){
+    if (!fairOn) return;
+    const now = Date.now();
+    allDemoDrivers().forEach(d => {
+      const s = FX.driverSummary(fair(), d.id, now, FD.cfg);
+      d.fair = s;
+      if (s.validCount){
+        d.rating = s.display;
+        d.validRatings = s.validCount;
+        d.demoRatings = FX.validRatings(fair(), d.id, now, FD.cfg).every(r => r.demo);
+      }
+    });
+  }
+  applyDriverRatings();
+  function isSuspended(d){ return !!(d && d.fair && d.fair.suspended); }
+  function ratingCountHtml(d){
+    if (d.validRatings == null) return '';
+    return ` · ${d.validRatings} ${d.demoRatings ? 'demo ' : ''}rating${d.validRatings === 1 ? '' : 's'}`;
+  }
+  // Normal fare, Riders Stop discount (only when verified) and what the rider pays. The driver's payout never changes.
+  function quoteFor(d){
+    const normal = fareFor(selectedVehicle, tripKm());
+    if (!fairOn) return { normal, discount: 0, payable: normal, driverPayout: normal, platformFunded: 0, eligible: false };
+    return FX.fareQuote(normal, d && d.fair, FD.cfg);
+  }
+  function discountHtml(d){
+    const q = quoteFor(d);
+    if (!q.eligible) return '';
+    return `
+        <div class="fare-break">
+          <div><span>Normal fare</span><b class="mono">₹${q.normal}</b></div>
+          <div class="disc"><span>Riders Stop discount</span><b class="mono">−₹${q.discount}</b></div>
+          <div class="pay"><span>You pay</span><b class="mono">₹${q.payable}</b></div>
+          <p class="fare-why">Why: this captain’s recent ratings are low (★ ${d.fair.display} from ${d.fair.validCount} ratings) and were checked, so Riders Stop pays ₹${q.discount} of this ride. The captain still gets the full ₹${q.normal}. Applies when the ride is completed. <span class="ai-chip demo">Demo data</span></p>
+        </div>`;
+  }
+
   const TAG_SUGGESTIONS = ['Well-lit','Isolated stretch','Heavy traffic','Market area','Auto stand nearby','CCTV visible','Underpass'];
 
   let selectedRoute = 'marigold';
@@ -1018,7 +1067,7 @@
     const pick = driverPick();             // js/picks.js
     document.getElementById('driver-choice').innerHTML = activeDrivers().map((d, i) => {
       const state = driverState[d.id] || { reviews:[] };
-      if (isReported(d)) return `
+      if (isReported(d) || isSuspended(d)) return `
       <div class="dc-card quiet" id="dc-${i}">
         <div class="dc-top">
           <div class="d-avatar">${d.init}</div>
@@ -1026,9 +1075,9 @@
             <div class="dc-name">${d.name}</div>
             <div class="d-tag">${escapeHtml(vehicleName())} · ★ ${d.rating}</div>
           </div>
-          <button class="dc-btn" id="dc-btn-${i}" disabled>Reported</button>
+          <button class="dc-btn" id="dc-btn-${i}" disabled>${isReported(d) ? 'Reported' : 'Unavailable'}</button>
         </div>
-        <div class="d-note">You reported this captain · not offered to you</div>
+        <div class="d-note">${isReported(d) ? 'You reported this captain · not offered to you' : 'Temporarily unavailable after a review'}</div>
       </div>`;
       return `
       <div class="dc-card" id="dc-${i}">
@@ -1036,10 +1085,11 @@
           <div class="d-avatar">${d.init}</div>
           <div class="dc-info">
             <div class="dc-name">${d.name}${d.woman ? '<span class="woman-tag" title="Woman driver"><svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg></span>' : ''}<span class="v-badge" title="Photo and plate verified"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg></span></div>
-            <div class="d-tag">${escapeHtml(vehicleName())} · <span style="color:${ratingColor(d.rating)};font-weight:700">★ ${d.rating}</span> · ${d.rides} rides</div>
+            <div class="d-tag">${escapeHtml(vehicleName())} · <span style="color:${ratingColor(d.rating)};font-weight:700">★ ${d.rating}</span>${ratingCountHtml(d)} · ${d.rides} rides</div>
           </div>
           <button class="dc-btn" id="dc-btn-${i}" onclick="chooseDriver(${i})">Choose</button>
         </div>
+        ${discountHtml(d)}
         ${smartDriverHtml(d, pick)}
         ${driverReviewsHtml(d.id, state)}
       </div>`;
@@ -1048,7 +1098,7 @@
 
   // Drivers with complaints or no verification aren't a normal choice: Smart pick leaves them
   // out, and they sit behind a quiet "not suggested" line (tap to see them and why).
-  function notSuggested(d){ return !!d.flag || d.verified === false || isReported(d); }
+  function notSuggested(d){ return !!d.flag || d.verified === false || isReported(d) || isSuspended(d); }
 
   function nearbyCardHtml(d, pick){
     const state = driverState[d.id] || { reviews:[] };
@@ -1059,11 +1109,12 @@
           <div class="d-avatar">${d.init}</div>
           <div class="dc-info">
             <div class="dc-name">${d.name}${d.woman ? '<span class="woman-tag" title="Woman driver"><svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg></span>' : ''}${d.verified ? `<span class="v-badge" title="Photo and plate verified"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg></span>` : ''}</div>
-            <div class="d-tag">${escapeHtml(vehicleName())} · <span style="color:${ratingColor(d.rating)};font-weight:700">★ ${d.rating}</span> · ${d.rides} rides</div>
+            <div class="d-tag">${escapeHtml(vehicleName())} · <span style="color:${ratingColor(d.rating)};font-weight:700">★ ${d.rating}</span>${ratingCountHtml(d)} · ${d.rides} rides</div>
           </div>
-          <button type="button" class="dc-btn" id="nearby-btn-${d.id}" onclick="chooseNearbyDriver('${d.id}')">Choose</button>
+          <button type="button" class="dc-btn" id="nearby-btn-${d.id}" onclick="chooseNearbyDriver('${d.id}')"${isSuspended(d) ? ' disabled' : ''}>${isSuspended(d) ? 'Unavailable' : 'Choose'}</button>
         </div>
-        ${quiet ? `<div class="d-note">${escapeHtml([isReported(d) ? 'You reported this captain' : '', d.verified === false ? 'Not verified' : '', d.flag || ''].filter(Boolean).join(' · '))}</div>` : ''}
+        ${quiet ? `<div class="d-note">${escapeHtml([isReported(d) ? 'You reported this captain' : '', isSuspended(d) ? 'Temporarily unavailable after a review' : '', d.verified === false ? 'Not verified' : '', d.flag || ''].filter(Boolean).join(' · '))}</div>` : ''}
+        ${isSuspended(d) ? '' : discountHtml(d)}
         ${quiet ? '' : smartDriverHtml(d, pick)}
         ${driverReviewsHtml(d.id, state)}
       </div>`;
@@ -1123,6 +1174,7 @@
 
   function chooseDriver(i, auto){
     if (driverChosen) return;
+    if (isSuspended(activeDrivers()[i])) return;   // suspended after a review: never assigned
     driverChosen = true;
     chosenDriver = activeDrivers()[i] || null;
     clearInterval(countdownTimer);
@@ -1148,6 +1200,7 @@
 
   function chooseNearbyDriver(id, auto){
     if (driverChosen) return;
+    if (isSuspended(activeNearby().find(d => d.id === id))) return;
     driverChosen = true;
     chosenDriver = activeNearby().find(d => d.id === id) || null;
     clearInterval(countdownTimer);
@@ -1222,7 +1275,9 @@
     document.getElementById('arrive-name').innerHTML = escapeHtml(d.name)
       + (d.woman ? '<span class="woman-tag" title="Woman driver"><svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg></span>' : '')
       + (d.verified !== false ? '<span class="v-badge" title="Photo and plate verified"><svg class="icon" viewBox="0 0 24 24"><use href="#i-verified"/></svg></span>' : '');
-    document.getElementById('arrive-meta').innerHTML = `${escapeHtml(vehicleName())} · <span style="color:${ratingColor(d.rating)};font-weight:700">★ ${d.rating}</span> · ${d.rides} rides`;
+    const q = quoteFor(d);
+    document.getElementById('arrive-meta').innerHTML = `${escapeHtml(vehicleName())} · <span style="color:${ratingColor(d.rating)};font-weight:700">★ ${d.rating}</span>${ratingCountHtml(d)} · ${d.rides} rides`
+      + (q.eligible ? `<div class="arrive-fare">You pay <b class="mono">₹${q.payable}</b> · Riders Stop discount ₹${q.discount} · normal fare ₹${q.normal}</div>` : '');
     document.getElementById('arrive-plate').textContent = d.plate || 'KA 05 AB 4521';
     document.getElementById('plate-status').textContent = d.plate || 'KA 05 AB 4521';
   }
@@ -1487,8 +1542,15 @@
     } else if (db && ratingValue){
       db.collection('rides').add({ rating: ratingValue, comment, ts: Date.now() }).catch(() => {});
     }
+    // one rating per finished ride, checked by the rules (js/fairness.js)
+    const res = fairRate(comment);
+    const thanks = document.getElementById('rate-thanks');
+    thanks.textContent = !res || (res.ok && res.rating.moderation !== 'flagged') ? 'Thanks! This helps the next rider.'
+      : res.ok ? 'Thanks! Your rating is saved and will be checked before it counts.'
+      : res.error === 'rating-locked' ? 'This ride’s rating can’t be changed any more.' : 'Your rating couldn’t be saved.';
+    document.getElementById('rate-change').hidden = !(res && res.ok && FX.canChangeRating(fair(), currentRideId, Date.now(), FD.cfg));
     document.getElementById('rate-submit').style.display = 'none';
-    document.getElementById('rate-thanks').style.display = 'inline';
+    thanks.style.display = 'inline';
     document.getElementById('restart-btn').style.display = '';
   }
 
@@ -1659,6 +1721,7 @@
         ...(r.fault === 'captain' ? [['Status', 'Under review: the captain can respond']] : []),
       ],
       report: r.fault === 'safety' && !!d,
+      status: 'ended-early', charged: charge.amount,
     });
   }
 
@@ -1668,9 +1731,10 @@
   function startAutoEnd(){
     if (autoEndTimer) return;
     const total = fareFor(selectedVehicle, tripKm());
+    const q = quoteFor(captainForRide());          // discount only for an eligible, completed ride
     const banner = document.getElementById('drop-banner');
     document.getElementById('drop-banner-title').textContent = 'You’ve arrived at ' + shortPlace('to', 'your drop');
-    document.getElementById('drop-banner-sub').textContent = '₹' + total + ' · completing your ride…';
+    document.getElementById('drop-banner-sub').textContent = '₹' + q.payable + ' · completing your ride…';
     document.getElementById('ride-end-row').hidden = true;
     banner.hidden = false;
     const bar = document.getElementById('drop-progress');
@@ -1682,7 +1746,10 @@
       autoEndTimer = null;
       finishRide({
         title: 'Ride completed',
-        rows: [['Drop', shortPlace('to', 'Drop-off')], ['Fare', '₹' + total, 'good']],
+        rows: q.eligible
+          ? [['Drop', shortPlace('to', 'Drop-off')], ['Normal fare', '₹' + q.normal], ['Riders Stop discount', '−₹' + q.discount, 'good'], ['You pay', '₹' + q.payable, 'good']]
+          : [['Drop', shortPlace('to', 'Drop-off')], ['Fare', '₹' + total, 'good']],
+        status: 'completed', quote: q,
       });
     }, AUTO_END_MS);
   }
@@ -1695,6 +1762,7 @@
   }
   function finishRide(summary){
     stopAutoEnd();
+    recordFairRide(summary);
     const box = document.getElementById('ride-summary');
     box.innerHTML = `<div class="rs-title"><b>${escapeHtml(summary.title)}</b></div>`
       + summary.rows.map(([k, v, cls]) => `<div><span>${escapeHtml(k)}</span><b class="${cls || ''}">${escapeHtml(v)}</b></div>`).join('');
@@ -1728,6 +1796,129 @@
     showStep(WIZARD_STEPS.indexOf('drivers'));
   }
 
+  // ---- ratings and complaints for the finished ride (demo rules: js/fairness.js) ----
+  function recordFairRide(summary){
+    currentRideId = null;
+    const d = captainForRide();
+    if (!fairOn || !d || !summary.status) return;
+    const q = summary.quote;
+    const ride = FX.recordRide(fair(), {
+      passengerId: FD.riderId(), driverId: d.id, status: summary.status, vehicle: selectedVehicle,
+      fare: summary.status === 'completed' && q
+        ? { normal: q.normal, discount: q.discount, payable: q.payable, driverPayout: q.driverPayout, platformFunded: q.platformFunded }
+        : { charged: summary.charged || 0, discount: 0 },                 // early end: existing charge, no discount
+    }, Date.now());
+    currentRideId = ride.id;
+    fairSave();
+    fillComplaintCategories();
+    document.getElementById('complaint-box').hidden = false;
+  }
+
+  function fairRate(comment){
+    if (!fairOn || !currentRideId || !ratingValue) return null;
+    const res = FX.rateRide(fair(), { rideId: currentRideId, passengerId: FD.riderId(), stars: ratingValue, comment }, Date.now(), FD.cfg);
+    fairSave();
+    applyDriverRatings();
+    return res;
+  }
+
+  function changeRating(){
+    document.getElementById('rate-submit').style.display = '';
+    document.getElementById('rate-thanks').style.display = 'none';
+    document.getElementById('rate-change').hidden = true;
+    ratingValue = 0;
+    document.querySelectorAll('#star-input span').forEach(s => s.classList.remove('on'));
+  }
+
+  const COMPLAINT_STATUS = {
+    'pending': 'Waiting for review', 'under-review': 'Being reviewed', 'verified': 'Upheld after review',
+    'unsubstantiated': 'Not upheld: not enough evidence', 'rejected': 'Rejected after review', 'escalated': 'Sent for senior review',
+  };
+
+  function fillComplaintCategories(){
+    const sel = document.getElementById('complaint-cat');
+    if (!fairOn || !sel || sel.options.length) return;
+    sel.innerHTML = '<option value="">Choose one</option>' + FD.cfg.complaints.categories
+      .map(c => `<option value="${c}">${escapeHtml(FX.CATEGORY_LABELS[c] || c)}</option>`).join('');
+  }
+
+  function submitComplaint(){
+    const done = document.getElementById('complaint-done');
+    const show = (text, kind) => { done.textContent = text; done.dataset.kind = kind; done.hidden = false; };
+    if (!fairOn || !currentRideId) return show('Complaints can be sent only for a ride you took.', 'warn');
+    const category = document.getElementById('complaint-cat').value;
+    if (!category) return show('Choose what happened.', 'warn');
+    const file = document.getElementById('complaint-file').files[0];
+    const res = FX.fileComplaint(fair(), {
+      rideId: currentRideId, passengerId: FD.riderId(), category,
+      description: document.getElementById('complaint-text').value.trim(),
+      // DEMO: the photo itself isn't uploaded (no free storage set up); only its name and size are noted
+      evidence: file ? { name: file.name, type: file.type, size: file.size, kept: 'on-device' } : null,
+    }, Date.now(), FD.cfg);
+    if (!res.ok) return show(res.error === 'duplicate' ? 'You’ve already reported this for this ride.' : 'That couldn’t be sent. Try again.', 'warn');
+    fairSave();
+    document.getElementById('complaint-text').value = '';
+    document.getElementById('complaint-file').value = '';
+    document.getElementById('complaint-cat').value = '';
+    show('Sent ✓ · ' + COMPLAINT_STATUS[res.complaint.status] + '. Follow it in Account → My complaints. The captain never sees who complained.', 'good');
+  }
+
+  // ---- My complaints (account drawer) ----
+  function openComplaints(){
+    closeAccount();
+    renderComplaints();
+    document.getElementById('complaints-sheet').hidden = false;
+    document.getElementById('complaints-scrim').hidden = false;
+  }
+  function closeComplaints(){
+    document.getElementById('complaints-sheet').hidden = true;
+    document.getElementById('complaints-scrim').hidden = true;
+  }
+  function complaintsOpen(){ const el = document.getElementById('complaints-sheet'); return !!el && !el.hidden; }
+  function renderComplaints(){
+    const box = document.getElementById('complaints-list');
+    if (!fairOn){ box.innerHTML = '<p class="explain-line">Complaints aren’t available in this version.</p>'; return; }
+    const me = FD.riderId(), s = fair();
+    const hist = FX.passengerHistory(s, me, Date.now(), FD.cfg);
+    const mine = s.complaints.filter(c => c.passengerId === me).sort((a, b) => b.createdAt - a.createdAt);
+    const notice = hist.restriction ? `<p class="complaints-notice warn">An admin restricted your account after a review: ${escapeHtml(hist.restriction.reason)}. You can appeal below.</p>`
+      : hist.warning ? `<p class="complaints-notice warn">An admin sent you a warning after a review: ${escapeHtml(hist.warning.reason)}</p>` : '';
+    const actionAppeals = [hist.restriction, hist.warning].filter(Boolean).map(a => {
+      const ap = s.appeals.find(x => x.kind === 'passenger-action' && x.targetId === a.id);
+      return ap ? `<p class="complaint-appeal">Your appeal: ${escapeHtml(ap.status === 'pending' ? 'waiting for review' : ap.status)}</p>`
+        : appealFormHtml('passenger-action', a.id);
+    }).join('');
+    box.innerHTML = notice + actionAppeals + (mine.length ? mine.map(c => {
+      const last = c.decisions[c.decisions.length - 1];
+      const ap = s.appeals.find(x => x.kind === 'complaint' && x.targetId === c.id);
+      const canAppeal = !ap && (c.status === 'unsubstantiated' || c.status === 'rejected');
+      return `
+      <div class="complaint-item" data-id="${c.id}">
+        <div class="ci-top"><b>${escapeHtml(FX.CATEGORY_LABELS[c.category] || c.category)}</b><span class="ci-date">${new Date(c.createdAt).toLocaleDateString()}</span></div>
+        <div class="ci-status" data-status="${c.status}">${escapeHtml(COMPLAINT_STATUS[c.status] || c.status)}</div>
+        ${c.description ? `<p class="ci-text">${escapeHtml(c.description)}</p>` : ''}
+        ${c.evidence ? `<p class="ci-ev">Attached: ${escapeHtml(c.evidence.name)} (kept on this phone)</p>` : ''}
+        ${last && last.note ? `<p class="ci-note">Review note: ${escapeHtml(last.note)}</p>` : ''}
+        ${ap ? `<p class="complaint-appeal">Your appeal: ${escapeHtml(ap.status === 'pending' ? 'waiting for review' : ap.status)}${ap.decision ? ' · ' + escapeHtml(ap.decision.note) : ''}</p>` : ''}
+        ${canAppeal ? appealFormHtml('complaint', c.id) : ''}
+      </div>`;
+    }).join('') : '<p class="explain-line">No complaints yet. After a ride, use “Report a problem with this ride”.</p>');
+  }
+  function appealFormHtml(kind, id){
+    return `
+        <div class="appeal-form" data-kind="${kind}" data-id="${id}">
+          <textarea maxlength="1000" placeholder="Why is this decision wrong?"></textarea>
+          <button type="button" class="drawer-link" onclick="sendAppeal('${kind}', '${id}', this)">Appeal this decision</button>
+        </div>`;
+  }
+  function sendAppeal(kind, id, btn){
+    const reason = btn.parentElement.querySelector('textarea').value.trim();
+    if (!reason){ btn.parentElement.querySelector('textarea').focus(); return; }
+    const res = FX.appeal(fair(), { kind, targetId: id, by: { role: 'passenger', id: FD.riderId() }, reason }, Date.now());
+    if (res.ok) fairSave();
+    renderComplaints();
+  }
+
   function resetRideState(){
     document.getElementById('rate-submit').style.display = '';
     document.getElementById('rate-thanks').style.display = 'none';
@@ -1735,6 +1926,17 @@
     document.getElementById('rate-text').value = '';
     ratingValue = 0;
     document.querySelectorAll('#star-input span').forEach(s => s.classList.remove('on'));
+    currentRideId = null;
+    const rc = document.getElementById('rate-change');
+    if (rc) rc.hidden = true;
+    const cb = document.getElementById('complaint-box');
+    if (cb){
+      cb.hidden = true; cb.open = false;
+      document.getElementById('complaint-done').hidden = true;
+      document.getElementById('complaint-text').value = '';
+      document.getElementById('complaint-cat').value = '';
+      document.getElementById('complaint-file').value = '';
+    }
 
     resetDriverChoice();
 
@@ -1890,6 +2092,8 @@
   document.getElementById('login-name').addEventListener('input', () => {
     document.getElementById('name-error').style.display = 'none';
   });
+
+  document.getElementById('complaints-group').hidden = !fairOn;
 
   if (backendOn()){
     // Firebase: 6-digit SMS codes; the saved Firebase session decides whether you're signed in.

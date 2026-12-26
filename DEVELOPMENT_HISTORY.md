@@ -6,7 +6,7 @@ It lists the prompts the developer gave to Claude Code, in order, with the origi
 ## Sources and limits
 
 - **Source:** the saved transcript of the Claude Code session in which this project was built
-  (22 to 25 December 2026). Prompts were copied word for word from it, including spelling and
+  (22 to 26 December 2026). Prompts were copied word for word from it, including spelling and
   wording. Times are India Standard Time (IST).
 - **Long prompts (from section 15):** several later prompts were long pasted specifications
   (up to about 9,000 characters). For those, only the opening is quoted, marked "…", followed by a
@@ -673,3 +673,180 @@ and committer, with no co-author lines):
 
 Nothing has been pushed to GitHub, no GitHub repository has been created, and neither the website
 nor the Worker has been deployed. No new APK was built.
+
+---
+
+## 20. First push to GitHub (25 Dec 02:18 to 02:25)
+
+**#106 · 02:18** `[Git]`: long prompt
+> Approved, with one minor wording correction before committing. In DEVELOPMENT_HISTORY.md, replace references to the "private Worker address" with "Worker endpoint that was intended to be kept out of the repository". …
+
+Outcome: the wording was corrected and section 19 was committed as the ninth commit,
+`7072124` "Record the version-control and test-suite milestones in the history" (02:18), by the
+user's GitHub account as author and committer, with no co-author lines.
+
+**#107 · 02:23** `[Git]`: long prompt
+> My private GitHub repository has been created: [repository address] Please perform a read-only pre-push audit. …
+
+Outcome: a read-only check of what `git push origin main` would send: the nine commits on `main`
+only, all with the user's identity and no AI attribution, and no secrets, keystores, `config.js`
+or Worker address in any of them. Nothing was changed.
+
+**#108 · 02:25** `[Git]`: long prompt
+> Approved. Add the remote origin: [repository address] Then push only the main branch using: git push -u origin main …
+
+Outcome: the remote `origin` was added and `main` was pushed with `git push -u origin main`
+(no `--mirror`, no force push). Checked after the push:
+- GitHub has the same nine commits, with the same hashes, as the local `main`.
+- The repository is private (it is not visible without signing in).
+- The local fallback refs (`refs/original`, `refs/original-2`) were not pushed.
+
+The website and the Worker were not deployed.
+
+---
+
+## 21. Driver ratings, fair fares and passenger complaints (demo) (26 Dec 18:14 onwards)
+
+**#109 · 18:14** `[Feature]`: long prompt
+> # Claude Code Prompt – Riders Stop: Driver Rating, Fair Fare and Passenger Complaint Monitoring System I want to implement a complete …
+
+Summary: driver ratings from completed rides only, with a minimum number of ratings and a rolling
+window; rating bands that lead to monitoring, warnings, a fare discount and admin review; a
+platform-funded fare discount that never reduces the driver's pay; passenger complaints with
+statuses and an appeal process; checks for unfair ratings and false complaints without
+punishing anyone automatically; a driver view and an admin review view; tests and documentation.
+It asked for an inspection and a plan first, and asked that demo features are never presented as
+production-ready.
+
+Outcome: Claude inspected the code and proposed a plan. The plan said that the app has no real
+accounts and no server for rides, so this can only be a **demo** that runs on the device, with
+the rules written so they can later move to a server.
+
+**#110 · 18:35** `[Feature]`: long prompt
+> Yes, proceed with the demo implementation with the following decisions: 1. A – Approve the separate driver and admin review demo page, excluded from the deployed website. 2. B – Approve Manoj's seeded demo rating of approximately 3.3 based on 14 demo ratings. …
+
+Summary of the decisions:
+- A: a separate driver and admin review page, not part of the deployed website.
+- B: Manoj's demo rating is about 3.3 from 14 demo ratings; all seeded ratings are labelled as
+  demo data.
+- C: the discount applies only to the normal fare of an eligible completed ride. Cancellation
+  and early-end charges are unchanged and get no discount.
+- D: 10% discount capped at ₹30; the last 50 valid ratings within 180 days; one rating change
+  within 24 hours.
+
+### What was built
+
+| File | What it is |
+|---|---|
+| `www/js/fairness.js` (new) | The rules: ratings, rating bands, fare discount, complaints, misuse checks, reviews, actions, appeals and the audit trail. Plain functions with no screen code, so the same file can run on a server later. All thresholds are in one settings object. |
+| `www/js/fairness-demo.js` (new) | Demo data and on-device storage (the browser's local storage). Every seeded record is marked as demo data. "Reset demo data" puts it back. |
+| `www/js/app.js`, `picks.js`, `native.js`, `index.html`, `css/app.css` (changed) | Rating counts and the discount on driver cards; the fare breakdown at the end of a ride; rating change; "Report a problem with this ride"; "My complaints" in the menu, with appeals; Android Back closes the complaints sheet; suspended drivers are shown as unavailable and are never suggested. |
+| `www/_review-demo.html`, `www/js/review-demo.js` (new) | The demo review page, with an admin view and a driver view. |
+| `firebase.json` (changed) | `js/review-demo.js` added to the hosting ignore list. `_*.html` pages were already ignored, so the review page is not on the website. |
+
+The app and the review page share the same on-device data, so a decision made on the review page
+shows up in the app when it is reloaded. Neither has a real sign-in. The review page says
+"Demo review console · no real sign-in, no real enforcement". To open it during development:
+`npm run serve`, then `http://localhost:8080/_review-demo.html`.
+
+### Rating rules (defaults, all configurable)
+
+- Only a completed ride can be rated, only by its passenger, and only once. The rating can be
+  changed once within 24 hours; after that it is locked.
+- The average uses the driver's **last 50 valid ratings from the last 180 days**.
+- At least **10 valid ratings** are needed before the average is shown or affects anything.
+  Before that the driver shows as "New". One low rating can never change a driver's status on its
+  own.
+- Low ratings are never removed automatically. A rating that looks unfair (see below) is set aside
+  until an admin approves or rejects it; until then it doesn't count.
+- Bands:
+
+| Average | Status | What happens |
+|---|---|---|
+| 4.5 and above | Normal | nothing |
+| 4.0 to 4.49 | Monitoring | noted for admins only |
+| 3.5 to 3.99 | Warning | the driver gets a warning |
+| 3.0 to 3.49 | Fare review | an admin may verify the passenger discount |
+| below 3.0 | Admin review | an admin reviews the driver; suspension is possible after review |
+
+### Fare discount rules
+
+- 10% off the normal ride fare, at most ₹30, when the driver's average is 3.0 to 3.49 from at
+  least 10 valid ratings **and** an admin has verified the discount for that driver.
+- The platform pays the discount: the driver's payout is always the full normal fare.
+- If anything is uncertain (too few ratings, not verified, driver suspended, the data can't be
+  read) the passenger pays the normal fare. The discount never applies to cancellation or
+  early-end charges, which are calculated as before.
+- Where the discount applies, driver cards and the ride summary show "Normal fare", "Riders Stop
+  discount" and "You pay", with a short reason and a "Demo data" label.
+
+### Complaint monitoring
+
+- A passenger can complain only about their own ride. Categories: unsafe driving, rude behaviour,
+  extra fare demanded, route problem, vehicle condition, harassment, other. One complaint per ride
+  and category; the description is limited to 1,000 characters.
+- Statuses: submitted, under review, verified, unsubstantiated, rejected, closed. An admin must
+  write a note to mark a complaint unsubstantiated or rejected.
+- Misuse checks (signals for an admin, never automatic punishment): several complaints about
+  different drivers within 7 days, and wording very similar to an earlier complaint about another
+  driver.
+- The admin view shows each passenger's complaint history and a plain status (normal, monitoring,
+  admin review, restricted). There is no hidden credibility score. A passenger can be restricted
+  only after an admin has rejected one of their complaints, and they can appeal.
+- Drivers see their complaints by type and status only: no passenger names, ids or descriptions.
+
+### Fairness and security safeguards
+
+- Unfair-rating checks (the rating is set aside for review, not deleted): a passenger giving
+  several low ratings (2 stars or fewer) to different drivers within 7 days; a burst of low
+  ratings for one driver within 24 hours; a low rating on a passenger's first ride; another account
+  on the same device rating the same driver.
+- Every admin decision needs a reason and is written to the audit trail. A driver can be suspended
+  only temporarily, and only with enough evidence: an average below 3.0 from enough ratings, one
+  verified serious complaint (unsafe driving or harassment), or 3 verified complaints. Permanent
+  removal is not offered.
+- Drivers can dispute a rating and appeal any action; passengers can appeal a complaint decision or
+  a restriction. Each can be appealed once, and an accepted appeal undoes the decision.
+- Ratings and complaints are kept as separate records.
+- Evidence photos are not uploaded: only the file name, type and size are saved, on the device.
+
+### Demo data
+
+All seeded records are marked as demo data and labelled "demo" in the app.
+
+| Driver | Demo ratings | Shown |
+|---|---|---|
+| Ramesh | 50 recent (45 × 5★, 5 × 4★), plus 10 older than 180 days (3★) that no longer count | ★ 4.9 · 50 |
+| Manoj | 14 (3 × 5★, 4 × 4★, 3 × 3★, 2 × 2★, 2 × 1★) | ★ 3.3 · 14, discount verified by the demo admin |
+| Others | 12 to 50 each | ★ 4.6 to 4.9 |
+
+Example (the default demo trip with Manoj): normal fare ₹142, discount ₹14, passenger pays ₹128,
+driver paid ₹142. The demo data also has flagged ratings, pending and verified complaints against
+Manoj, and one passenger whose complaints trigger the misuse signals.
+
+### Tests and results (26 Dec)
+
+- New: `tests/fairness/fairness.test.js`, 28 tests of the rules (`npm run test:fairness`).
+  **28/28 passed.**
+- New: `tests/app/test15.js`, 56 checks of the app screens and the review page in jsdom, with
+  demo data and a mocked map. **56/56 passed.**
+- `npm test` now runs the rules tests, the app tests and the Worker tests. Full run:
+  rules 28/28, app tests 12/12 files passed (test11 109/109, test14 8/8, test15 56/56),
+  Worker 108/108. Exit code 0.
+- As a one-off check, the older flows (test2, test4, test6, test7, test8) were also run with the
+  new scripts loaded. All finished with no errors.
+- **Not tested on a phone.** A new debug build is needed; see `DEVICE_TEST_CHECKLIST.md` section 10.
+
+### What needs a server before this is real
+
+This is a demo. In a real service the phone can't be trusted to work out ratings or discounts.
+- Real sign-in for passengers, drivers and admins (the app still uses the demo sign-in).
+- Rides, ratings, complaints, decisions and the audit trail stored on a server, with the rules in
+  `fairness.js` run there. A free option is to extend the existing Cloudflare Worker, which can
+  already check Firebase sign-in tokens; Firebase Cloud Functions would need the paid Blaze plan.
+- A server-checked admin role. The review page has no sign-in and changes only this device's data.
+- A driver app or driver accounts, and real driver payouts.
+- Evidence upload with private storage.
+- Payments: the app takes no payments, so the fares and the discount are shown only.
+
+The website, the Worker and the APK were not deployed or rebuilt. Nothing has been committed.

@@ -12,7 +12,8 @@
     "build:release": "npm run sync && cd android && .\\gradlew.bat assembleRelease",
     "build:bundle": "npm run sync && cd android && .\\gradlew.bat bundleRelease",
     "deploy:web": "firebase deploy --only hosting",
-    "test": "npm run test:app && npm run test:worker",
+    "test": "npm run test:fairness && npm run test:app && npm run test:worker",
+    "test:fairness": "node --test tests/fairness/",
     "test:app": "node tests/run-app-tests.js",
     "test:worker": "npm --prefix worker test",
     "test:live": "node tests/run-app-tests.js --live"

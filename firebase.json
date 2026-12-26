@@ -7,7 +7,7 @@
   },
   "hosting": {
     "public": "www",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "js/config.example.js", "_*.html"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**", "js/config.example.js", "_*.html", "js/review-demo.js"],
     "cleanUrls": true,
     "headers": [
       { "source": "**/*.mjs", "headers": [{ "key": "Content-Type", "value": "text/javascript; charset=utf-8" }] },

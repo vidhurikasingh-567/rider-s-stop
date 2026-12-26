@@ -96,3 +96,14 @@ Legend: `[x]` passed on the phone · `[ ]` **not yet tested** · `[~]` partly te
 - [ ] With both places tapped, "Choose ride" is no longer dimmed and moves on.
 - [ ] Editing a chosen place dims "Choose ride" again.
 - [ ] After a ride, "Plan another trip" keeps that trip's places (same session).
+
+## 10. Driver ratings, fair fares and complaints (demo; added 26 Dec: needs a new debug build)
+- [ ] Driver cards show the demo rating count (for example "★ 4.9 · 50 demo ratings").
+- [ ] With Manoj: the card shows Normal fare, Riders Stop discount and You pay, with "Demo data".
+- [ ] After a completed ride with Manoj, the summary shows the same three lines; with Ramesh, only "Fare".
+- [ ] Ending a ride early shows the usual early-end charge, with no discount.
+- [ ] Rating a ride, then "Change rating" once; a second change is refused.
+- [ ] "Report a problem with this ride": choose a category, write a description, attach a photo
+      (only its name is kept), submit.
+- [ ] Menu → "My complaints" lists it; Android Back closes the sheet.
+- [ ] Text and buttons readable in dark theme and at the largest font size.

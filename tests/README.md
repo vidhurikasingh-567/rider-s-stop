@@ -2,7 +2,8 @@
 
 ```
 npm install        # once: installs jsdom (development only)
-npm test           # app tests + Worker tests
+npm test           # rules tests + app tests + Worker tests
+npm run test:fairness  # rules tests for ratings, fares and complaints
 npm run test:app   # app tests only
 npm run test:worker
 npm run test:live  # optional live test (see below)
@@ -32,13 +33,14 @@ A test fails if it exits with an error, prints a `FAIL` line, or reports page er
 | test11.js | place search with a simulated Worker, Photon and network (109 checks) | yes |
 | test12.js | search result labels (takes a second argument: the maps.js to load) | yes |
 | test14.js | no-map fallback and the demo-login label (8 checks) | yes |
+| test15.js | driver ratings, fair fares, complaints, review page; demo data (56 checks) | yes |
 | test13.js | **live**: real Worker cache, Valhalla and Photon | no, `npm run test:live` |
 | test.js | legacy: from when the app was one script file | no |
 | test3.js | legacy: the earlier Google Maps version | no |
 | demo-trip.js | helper: picks the two demo places by tapping, as a user must | (helper) |
 
 Tests 2, 4–10 and 12 mostly print what they observe for a person to read.
-The runner fails them only on errors. Tests 11 and 14 (and 13) check each expected value.
+The runner fails them only on errors. Tests 11, 14 and 15 (and 13) check each expected value.
 
 `fixtures/maps-before-search-fixes.js` is the maps.js from before the two search fixes. To see the
 before/after difference: `node tests/app/test12.js www tests/app/fixtures/maps-before-search-fixes.js`.
@@ -55,6 +57,15 @@ If either is missing, the test prints `SKIPPED` and passes. Searches are allowed
 places expected to be in the Worker's 24-hour cache. If a place has dropped out of the cache, the test
 guard still lets the request through, and the Worker may then use Geoapify credits for it; the
 "credits unchanged" check will show this. Valhalla and Photon are called for real.
+
+## Rules tests (`tests/fairness/`)
+
+`npm run test:fairness` runs `fairness.test.js` (28 tests, Node's built-in test runner) against
+`www/js/fairness.js`: rating averages and bands, the rolling window, the discount and its cap,
+complaints, misuse checks, reviews, appeals and the audit trail.
+
+The demo review page can be opened with `npm run serve` and then
+`http://localhost:8080/_review-demo.html`.
 
 ## Worker tests (`worker/test/`)
 

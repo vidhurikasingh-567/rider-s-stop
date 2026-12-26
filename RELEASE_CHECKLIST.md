@@ -30,6 +30,13 @@ Only if the app ever goes beyond a demo:
 - [ ] Ask Geoapify support to confirm that 24-hour caching of Autocomplete results is fine (see
       `worker/README.md`, "Caching and attribution").
 
+## Driver ratings, fair fares and complaints (demo since 26 Dec 2026)
+- [ ] Before anything beyond a demo: move rides, ratings, complaints, decisions and the audit trail
+      to a server (see `DEVELOPMENT_HISTORY.md` section 21), with real driver and admin accounts.
+- [ ] Remove or replace the seeded demo data (`www/js/fairness-demo.js`).
+- [ ] The demo review page (`_review-demo.html`, `js/review-demo.js`) stays off the website
+      (hosting ignore list). It is still copied into the APK, unlinked; remove it from release builds.
+
 ## Costs
 - [ ] Cloudflare: Workers **Free** plan, no payment method.
 - [ ] Geoapify: **Free** plan, no payment method. The Worker cap (`DAILY_CREDIT_LIMIT`) stays below

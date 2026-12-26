@@ -461,7 +461,20 @@
       <textarea id="rate-text" placeholder="Anything to share? (optional)"></textarea>
       <button type="button" id="rate-submit" onclick="submitRating()">Submit</button>
       <span class="rate-thanks" id="rate-thanks" style="display:none">Thanks! This helps the next rider.</span>
+      <button type="button" class="link-btn" id="rate-change" onclick="changeRating()" hidden>Change my rating (once, within 24 hours)</button>
     </div>
+    <details class="complaint-box" id="complaint-box" hidden>
+      <summary>Report a problem with this ride</summary>
+      <label for="complaint-cat">What happened?</label>
+      <select id="complaint-cat"></select>
+      <textarea id="complaint-text" maxlength="1000" placeholder="Tell us more (optional)"></textarea>
+      <label class="complaint-file">Photo or screenshot (optional)
+        <input type="file" id="complaint-file" accept="image/*">
+      </label>
+      <p class="complaint-note">Demo: the photo stays on this phone; only its name and size are recorded. Every complaint is reviewed, and the captain never sees who sent it.</p>
+      <button type="button" class="sim-btn" id="complaint-submit" onclick="submitComplaint()">Send complaint</button>
+      <div class="complaint-done" id="complaint-done" hidden></div>
+    </details>
     <div class="route-review" id="route-review"></div>
     <div class="wizard-nav">
       <button type="button" class="wnav-next" id="restart-btn" onclick="restartDemo()" style="display:none">Plan another trip</button>
@@ -556,6 +569,18 @@
   </div>
 </section>
 
+<!-- ============ my complaints ============ -->
+<div class="drawer-scrim" id="complaints-scrim" onclick="closeComplaints()" hidden></div>
+<section class="safety-sheet complaints-sheet" id="complaints-sheet" aria-label="My complaints" hidden>
+  <div class="panel-head">
+    <span class="safety-ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg></span>
+    <h2>My complaints</h2>
+    <button type="button" class="back-btn" onclick="closeComplaints()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
+  </div>
+  <p class="complaint-note">Demo: complaints and their reviews are kept on this phone. Each one is checked by a person; how many you send never decides the outcome.</p>
+  <div id="complaints-list"></div>
+</section>
+
 <!-- ============ account drawer ============ -->
 <div class="drawer-scrim" id="drawer-scrim" onclick="closeAccount()" hidden></div>
 <aside class="drawer" id="account-drawer" aria-label="Account" hidden>
@@ -593,6 +618,11 @@
     <div class="drawer-saved" id="drawer-contacts-saved" hidden>Saved ✓</div>
   </div>
 
+  <div class="drawer-group" id="complaints-group">
+    <div class="drawer-label">Ride problems</div>
+    <button type="button" class="drawer-link" onclick="openComplaints()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg>My complaints</button>
+  </div>
+
   <div class="drawer-group">
     <div class="drawer-label">Help</div>
     <button type="button" class="drawer-link" onclick="closeAccount(); guideRestart()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-spark"/></svg>Show tips again</button>
@@ -618,6 +648,8 @@
 <script src="js/config.js"></script>
 <script src="js/backend.js"></script>
 <script src="js/picks.js"></script>
+<script src="js/fairness.js"></script>
+<script src="js/fairness-demo.js"></script>
 <script src="js/app.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/native.js"></script>

@@ -108,9 +108,11 @@ function scoreDriver(d){
 
 // Best captain among those offered for this ride (offer slots + nearby).
 function driverPick(){
-  // drivers with complaints / no verification / reported by you are never suggested or auto-assigned
-  const all = activeDrivers().filter(d => !isReported(d))
-    .concat(activeNearby().filter(d => !d.flag && d.verified !== false && !isReported(d)));
+  // drivers with complaints / no verification / reported by you / suspended after a review
+  // are never suggested or auto-assigned
+  const off = d => isReported(d) || (typeof isSuspended === 'function' && isSuspended(d));
+  const all = activeDrivers().filter(d => !off(d))
+    .concat(activeNearby().filter(d => !d.flag && d.verified !== false && !off(d)));
   if (!all.length) return null;
   const best = all.map(scoreDriver).sort((a, b) => b.score - a.score)[0];
   best.slot = activeDrivers().findIndex(d => d.id === best.id);   // -1 = a nearby driver

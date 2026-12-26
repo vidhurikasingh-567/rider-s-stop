@@ -20,6 +20,7 @@
     if (typeof accountOpen === 'function' && accountOpen()){ closeAccount(); return; }
 
     if (typeof safetyOpen === 'function' && safetyOpen()){ closeSafety(); return; }
+    if (typeof complaintsOpen === 'function' && complaintsOpen()){ closeComplaints(); return; }
     if (typeof cancelOpen === 'function' && cancelOpen()){ closeCancel(); return; }
 
     const timePanel = document.getElementById('time-panel');
