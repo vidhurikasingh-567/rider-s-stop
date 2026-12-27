@@ -6,6 +6,9 @@
 //   straight line: it follows the map's road route, marked as such, or stays a gap.
 // * Saved routes stay on this phone (localStorage "ridersStopSavedRoutes"). Nothing leaves
 //   the phone unless you create a share link.
+// * Demo routes (js/demo-routes.js) are sample data kept apart, in "ridersStopDemoRoutes": added
+//   once, always labelled "DEMO ROUTE – NOT PERSONALLY RECORDED", never mixed into your own
+//   routes or treated as a recording. Removing or hiding them never touches your own routes.
 // * A share link stores only that route on the Rider's Stop Worker. Anyone with the link can
 //   see it; you can remove it at any time from this phone.
 // * Rides in this app are simulated, so "the driver suggests another way" happens on this
@@ -28,19 +31,60 @@
   const now = () => Date.now();
 
   // ---------------------------------------------------------------- storage
-  function load(){
-    try{ const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : []; }catch(e){ return []; }
+  // your own routes (recorded, or saved from someone's link): never a demo route
+  function loadPersonal(){
+    try{ const v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v.filter(r => r && r.origin !== 'demo') : []; }catch(e){ return []; }
   }
-  function save(list){
-    try{ localStorage.setItem(KEY, JSON.stringify(list)); return true; }
+  function savePersonal(list){
+    try{ localStorage.setItem(KEY, JSON.stringify(list.filter(r => r.origin !== 'demo'))); return true; }
     catch(e){ toast('This phone’s storage is full, so the route couldn’t be saved.'); return false; }
   }
+  // demo routes: { v, hidden, removed:[ids], routes:[…] }, written once on first open, never again by itself
+  const DEMO_KEY = 'ridersStopDemoRoutes';
+  const DEMO_SRC = Array.isArray(window.RS_DEMO_ROUTES) ? window.RS_DEMO_ROUTES : [];
+  const DEMO_IDS = new Set(DEMO_SRC.map(d => d.id));
+  function demoStore(){
+    try{ const v = JSON.parse(localStorage.getItem(DEMO_KEY)); return v && typeof v === 'object' && Array.isArray(v.routes) ? v : null; }catch(e){ return null; }
+  }
+  function saveDemoStore(st){
+    try{ localStorage.setItem(DEMO_KEY, JSON.stringify(st)); return true; }
+    catch(e){ toast('This phone’s storage is full.'); return false; }
+  }
+  function demoRoute(src, at){
+    return {
+      id: src.id, origin: 'demo', demo: true, owner: 'riders-stop-demo', name: src.name, description: src.description,
+      from: Object.assign({}, src.from), to: Object.assign({}, src.to), poly: src.poly, distanceM: src.distanceM, vehicle: src.vehicle,
+      addedAt: at, trips: [{ at, travelSec: src.estSec, estimated: true }],   // an estimate, never a recorded trip
+      check: null, unavailableUntil: null, unavailableWhy: null, reports: 0, shares: [],
+    };
+  }
+  // first open only: add the demo routes once. A demo removed (or all hidden) stays that way.
+  function seedDemos(){
+    if (!DEMO_SRC.length || demoStore()) return;
+    saveDemoStore({ v: 1, hidden: false, removed: [], routes: DEMO_SRC.map(d => demoRoute(d, now())) });
+  }
+  function loadDemos(){
+    const st = demoStore();
+    if (!st || st.hidden) return [];
+    const seen = new Set();
+    return st.routes.filter(r => r && r.demo === true && r.origin === 'demo' && DEMO_IDS.has(r.id) && !seen.has(r.id) && seen.add(r.id));
+  }
+  // what the app shows and matches: your own routes first, then the demo routes
+  const load = () => loadPersonal().concat(loadDemos());
+  const isDemoId = id => DEMO_IDS.has(id) && !loadPersonal().some(r => r.id === id);
   const byId = id => load().find(r => r.id === id);
   function update(id, fn){
-    const list = load(), r = list.find(x => x.id === id);
+    if (isDemoId(id)){
+      const st = demoStore(), r = st && st.routes.find(x => x.id === id);
+      if (!r) return null;
+      fn(r); r.demo = true; r.origin = 'demo';   // stays a demo whatever changed
+      saveDemoStore(st);
+      return r;
+    }
+    const list = loadPersonal(), r = list.find(x => x.id === id);
     if (!r) return null;
     fn(r);
-    save(list);
+    savePersonal(list);
     return r;
   }
   const newId = () => 'r' + Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 14);
@@ -232,7 +276,7 @@
   // a saved route with the same ends and about the same length: offer to add this as another trip
   function findSimilar(a){
     const first = a.path[0], last = a.path[a.path.length - 1];
-    return load().find(r => r.origin !== 'shared' && RS.matchTrip(r, first, last, { match: { radiusM: 150 } })
+    return loadPersonal().find(r => r.origin !== 'shared' && RS.matchTrip(r, first, last, { match: { radiusM: 150 } })
       && Math.abs(r.distanceM - a.distanceM) / Math.max(r.distanceM, 1) < 0.12) || null;
   }
   function discardDraft(){
@@ -264,8 +308,8 @@
         trips: [{ at: draft.startedAt, travelSec: s.travelSec }],
         check: null, unavailableUntil: null, unavailableWhy: null, reports: 0, shares: [],
       };
-      const list = load(); list.unshift(route);
-      if (!save(list)) return;
+      const list = loadPersonal(); list.unshift(route);
+      if (!savePersonal(list)) return;
       id = route.id;
       toast('Saved to My saved routes. It stays private on this device.');
     }
@@ -335,53 +379,90 @@
   }
 
   // ---------------------------------------------------------------- My saved routes
+  const detailsOpen = new Set();   // routes whose "Details" are open stay open when the list redraws
+  let showing = null;              // the route drawn on the map from this list
   function openSavedRoutes(){
     if (typeof closeAccount === 'function') closeAccount();
     renderSavedRoutes();
     openSheet('rm-saved');
     syncSharedCopies();
   }
-  function closeSavedRoutes(){ closeSheet('rm-saved'); maps() && maps().clearOverlay('saved'); }
+  function closeSavedRoutes(){ closeSheet('rm-saved'); showing = null; maps() && maps().clearOverlay('saved'); }
   function renderSavedRoutes(){
     const el = $('rm-saved-list');
     if (!el) return;
-    const list = load();
-    if (!list.length){
-      el.innerHTML = '<p class="rm-empty">No saved routes yet. Tap <b>Record a route</b> before a trip, then save it at the end.</p>';
-      return;
+    const own = loadPersonal(), demos = loadDemos(), st = demoStore();
+    let html = own.length ? (demos.length ? '<h3 class="rm-group">Your routes</h3>' : '') + own.map(itemHtml).join('')
+      : '<p class="rm-empty">No routes of your own yet. Tap <b>Record a route</b> before a trip, then save it at the end.</p>';
+    if (demos.length){
+      html += `<div class="rm-group-head"><h3 class="rm-group">Demo routes</h3><button type="button" class="rm-link-btn" onclick="routeMemory.hideDemos()">Hide demo routes</button></div>
+        <p class="rm-small">Sample routes included with the app, so you can see how saved routes work without recording one. Nobody recorded these trips. Try <b>Use for a trip</b> to compare one with the map’s routes, or <b>Share</b> to see how a link works.</p>`
+        + demos.map(itemHtml).join('');
+    } else if (st && DEMO_SRC.length){
+      html += '<p class="rm-small rm-demo-off">Demo routes are hidden. <button type="button" class="rm-link-btn" onclick="routeMemory.showDemos()">Show demo routes</button></p>';
     }
-    el.innerHTML = list.map(r => {
-      const live = (r.shares || []).filter(s => !s.revoked && Date.parse(s.expiresAt) > now());
-      const kind = RS.timeKind(r), sec = kind === 'estimated' ? RS.estimatedSec(r) : RS.observedSec(r);
-      return `<div class="rm-item" data-id="${r.id}">
-        <div class="rm-item-top"><strong>${esc(r.name)}</strong><span class="mono">${RS.km(r.distanceM)}${sec ? ' · ' + (kind === 'estimated' ? 'est. ' : '') + RS.mins(sec) : ''}</span></div>
-        ${kind === 'estimated' || kind === 'sender' ? `<div class="rm-small">${esc(RS.timeText(r))}</div>` : ''}
-        <div class="rm-small">${esc(r.from.label)} → ${esc(r.to.label)} · ${r.origin === 'shared' ? 'shared with you' : r.testData === true ? 'Added ' + fmtDate(r.recordedAt) : 'recorded ' + fmtDate(r.recordedAt)} · ${esc(RS.VEHICLE_CLASSES[r.vehicle || 'car'].label)}${(r.trips || []).length > 1 ? ' · ' + r.trips.length + ' trips' : ''}</div>
-        <div class="badge-row">${linkState(r) === 'revoked' ? '<span class="rm-chip bad">Revoked / Unavailable</span>' : linkState(r) === 'expired' ? '<span class="rm-chip warn">Link expired</span>' : ''}${statusChip(r)}${checking.has(r.id) ? '<span class="rm-chip">Checking on the map…</span>' : checkChip(r)}${live.length ? `<span class="rm-chip share">${live.length} share link${live.length > 1 ? 's' : ''} on</span>` : ''}</div>
-        ${warnList(RS.warningsFor(r, null, now(), CFG).filter(w => w !== 'unchecked'))}
-        ${linkState(r) === 'revoked' ? '<p class="rm-warn-box">The person who shared this route removed the link. Your copy is kept so you can look at it, but it isn’t offered for trips or rides. Delete it when you no longer need it.</p>' : linkState(r) === 'expired' ? '<p class="rm-small">The share link has expired. Your saved copy still works on this device.</p>' : ''}
-        <div class="rm-actions">
-          <button type="button" onclick="routeMemory.show('${r.id}')">Show on map</button>
-          ${isRevoked(r) ? '' : `<button type="button" onclick="routeMemory.use('${r.id}')">Use for a trip</button>`}
-          ${RS.canShare(r) ? `<button type="button" onclick="routeMemory.openShare('${r.id}')">Share</button>` : ''}
-          <button type="button" onclick="routeMemory.rename('${r.id}')">Rename</button>
-          ${isRevoked(r) ? '' : `<button type="button" onclick="routeMemory.toggleUnavailable('${r.id}')">${RS.status(r, now(), CFG) === 'unavailable' ? 'Mark available' : 'Not passable now'}</button>`}
-          ${!r.check || now() - r.check.at > 864e5 ? `<button type="button" onclick="routeMemory.check('${r.id}')">Check on the map</button>` : ''}
-          <button type="button" class="danger" onclick="routeMemory.remove('${r.id}')">Delete</button>
-        </div>
-        ${live.length || (r.shares || []).length ? sharesHtml(r) : ''}
-        ${r.origin === 'shared' && r.sharedFrom && !linkState(r) ? reportHtml(r.id, r.sharedFrom) : ''}
-      </div>`;
-    }).join('');
+    el.innerHTML = html;
   }
+  function itemHtml(r){
+    const demo = RS.isDemo(r), revoked = isRevoked(r), open = detailsOpen.has(r.id);
+    const live = (r.shares || []).filter(s => !s.revoked && Date.parse(s.expiresAt) > now());
+    const ws = RS.warningsFor(r, null, now(), CFG).filter(w => w !== 'unchecked');
+    const time = RS.timeText(r);
+    const st = RS.status(r, now(), CFG);
+    return `<div class="rm-item${demo ? ' demo' : ''}${showing === r.id ? ' showing' : ''}" data-id="${r.id}">
+      ${demo ? '<div class="rm-demo-label">DEMO ROUTE – NOT PERSONALLY RECORDED</div>' : ''}
+      <div class="rm-item-name">${esc(r.name)}</div>
+      <div class="rm-item-meta"><span class="mono">${RS.km(r.distanceM)}</span>${time ? ' · ' + esc(time) : ''}</div>
+      <div class="rm-small rm-ends">${esc(r.from.label)} → ${esc(r.to.label)} · ${esc(RS.VEHICLE_CLASSES[r.vehicle || 'car'].label)}</div>
+      <div class="badge-row">${linkState(r) === 'revoked' ? '<span class="rm-chip bad">Revoked / Unavailable</span>' : linkState(r) === 'expired' ? '<span class="rm-chip warn">Link expired</span>' : ''}${demo ? '' : statusChip(r)}${RS.isUnavailable(r, now()) && st !== 'unavailable' ? '<span class="rm-chip st-unavailable">Temporarily unavailable</span>' : ''}${checking.has(r.id) ? '<span class="rm-chip">Checking on the map…</span>' : checkChip(r)}${live.length ? `<span class="rm-chip share">${live.length} share link${live.length > 1 ? 's' : ''} on</span>` : ''}${ws.length && !open ? `<span class="rm-chip warn">${ws.length} road note${ws.length > 1 ? 's' : ''}</span>` : ''}</div>
+      ${revoked ? '<p class="rm-warn-box">The person who shared this route removed the link. Your copy is kept so you can look at it, but it isn’t offered for trips or rides. Delete it when you no longer need it.</p>' : ''}
+      <div class="rm-main-actions">
+        ${revoked ? '' : `<button type="button" class="primary" onclick="routeMemory.use('${r.id}')">Use for a trip</button>`}
+        <button type="button" onclick="routeMemory.show('${r.id}')">Show on map</button>
+        ${RS.canShare(r) ? `<button type="button" onclick="routeMemory.openShare('${r.id}')">Share</button>` : ''}
+        <button type="button" class="rm-more" aria-expanded="${open}" onclick="routeMemory.details('${r.id}')">${open ? 'Less' : 'Details'}</button>
+      </div>
+      ${open ? detailsHtml(r, ws, live) : ''}
+    </div>`;
+  }
+  function detailsHtml(r, ws, live){
+    const demo = RS.isDemo(r), revoked = isRevoked(r);
+    const when = demo ? (r.origin === 'shared' ? 'Demo route someone shared with you · saved ' + fmtDate(r.recordedAt) : '')
+      : r.origin === 'shared' ? 'Shared with you · saved ' + fmtDate(r.recordedAt)
+      : r.testData === true ? 'Added ' + fmtDate(r.recordedAt)
+      : 'Recorded ' + fmtDate(r.recordedAt) + ((r.trips || []).length > 1 ? ' · ' + r.trips.length + ' trips' : '');
+    return `<div class="rm-details">
+      ${r.description ? `<p class="rm-desc">${esc(r.description)}</p>` : ''}
+      ${when ? `<p class="rm-small">${esc(when)}</p>` : ''}
+      ${demo ? `<p class="rm-small">${esc(RS.STATUS.demo.note)}</p>` : ''}
+      ${r.unavailableWhy && RS.isUnavailable(r, now()) ? `<p class="rm-small">Not passable: ${esc(r.unavailableWhy)}</p>` : ''}
+      ${warnList(ws)}
+      ${linkState(r) === 'expired' ? '<p class="rm-small">The share link has expired. Your saved copy still works on this device.</p>' : ''}
+      <div class="rm-actions">
+        ${demo ? '' : `<button type="button" onclick="routeMemory.rename('${r.id}')">Rename</button>`}
+        ${revoked ? '' : `<button type="button" onclick="routeMemory.toggleUnavailable('${r.id}')">${RS.isUnavailable(r, now()) ? 'Mark available' : 'Not passable now'}</button>`}
+        ${!r.check || now() - r.check.at > 864e5 ? `<button type="button" onclick="routeMemory.check('${r.id}')">Check on the map</button>` : ''}
+        <button type="button" class="danger" onclick="routeMemory.remove('${r.id}')">${demo && r.origin === 'demo' ? 'Remove demo route' : 'Delete'}</button>
+      </div>
+      ${live.length || (r.shares || []).length ? sharesHtml(r) : ''}
+      ${r.origin === 'shared' && r.sharedFrom && !linkState(r) ? reportHtml(r.id, r.sharedFrom) : ''}
+    </div>`;
+  }
+  function toggleDetails(id){
+    if (detailsOpen.has(id)) detailsOpen.delete(id); else detailsOpen.add(id);
+    renderSavedRoutes();
+  }
+  // the list stays open: the route is drawn in the part of the map above it
   function show(id){
     const r = byId(id), m = maps();
     if (!r) return;
     if (!m){ toast('The live map isn’t running, so the route can’t be drawn.'); return; }
+    showing = id;
     m.drawOverlay('saved', [{ src: 'saved', points: pathOf(r) }]);
-    m.fitPoints(pathOf(r));
-    closeSheet('rm-saved');
-    toast('Showing “' + r.name + '” on the map.');
+    const listOpen = !$('rm-saved').hidden;
+    m.fitPoints(pathOf(r), listOpen ? $('rm-saved') : null);
+    renderSavedRoutes();   // the shown route is highlighted in the list (no message over the list's buttons)
+    if (!listOpen) toast('Showing “' + r.name + '” on the map' + (RS.isDemo(r) ? ' (demo route).' : '.'));
   }
   function use(id){
     const r = byId(id), m = maps();
@@ -394,11 +475,11 @@
     closeSavedRoutes();
     m.clearOverlay('saved');
     m.setPlaces(r.from, r.to);
-    toast('“' + r.name + '” will show next to the map’s routes. Pick the one you want.');
+    toast('“' + r.name + '” will show next to the map’s routes' + (RS.isDemo(r) ? ', marked as a demo route' : '') + '. Pick the one you want.');
   }
   function rename(id){
     const r = byId(id);
-    if (!r) return;
+    if (!r || RS.isDemo(r)) return;   // a demo keeps its name
     const name = RS.cleanText(window.prompt('New name for this route', r.name) || '', 60);
     if (!name) return;
     update(id, x => { x.name = name; });
@@ -409,16 +490,47 @@
     const r = byId(id);
     if (!r) return;
     const live = (r.shares || []).filter(s => !s.revoked && Date.parse(s.expiresAt) > now());
-    if (!window.confirm('Delete “' + r.name + '” from this device?' + (live.length ? ' Its share links will be removed too.' : ''))) return;
+    const demo = isDemoId(id);
+    const q = demo ? 'Remove the demo route “' + r.name + '”? Your own routes aren’t affected. You can bring demo routes back from this list.'
+      : 'Delete “' + r.name + '” from this device?';
+    if (!window.confirm(q + (live.length ? ' Its share links will be removed too.' : ''))) return;
     live.forEach(s => revokeLink(id, s.id, true));
-    save(load().filter(x => x.id !== id));
+    if (demo){
+      const st = demoStore();
+      if (st){ st.routes = st.routes.filter(x => x.id !== id); if (!st.removed.includes(id)) st.removed.push(id); saveDemoStore(st); }
+    } else savePersonal(loadPersonal().filter(x => x.id !== id));
+    detailsOpen.delete(id);
+    if (showing === id){ showing = null; maps() && maps().clearOverlay('saved'); }
     renderSavedRoutes();
-    maps() && (maps().clearOverlay('saved'), maps().refreshRoutes());
+    maps() && maps().refreshRoutes();
+  }
+  // hide all demo routes (their live share links are removed: hidden routes can't be managed)
+  function hideDemos(){
+    const demos = loadDemos();
+    if (!demos.length) return;
+    const live = demos.flatMap(r => (r.shares || []).filter(s => !s.revoked && Date.parse(s.expiresAt) > now()).map(s => [r.id, s.id]));
+    if (!window.confirm('Hide the demo routes? Your own routes aren’t affected. You can show them again from this list.' + (live.length ? ' Their share links will be removed.' : ''))) return;
+    live.forEach(([rid, sid]) => revokeLink(rid, sid, true));
+    const st = demoStore();
+    if (st){ st.hidden = true; saveDemoStore(st); }
+    if (showing && DEMO_IDS.has(showing)){ showing = null; maps() && maps().clearOverlay('saved'); }
+    renderSavedRoutes();
+    maps() && maps().refreshRoutes();
+  }
+  // bring the demo routes back: any removed one is added again, once (never a duplicate)
+  function showDemos(){
+    const st = demoStore() || { v: 1, hidden: false, removed: [], routes: [] };
+    st.hidden = false;
+    DEMO_SRC.forEach(d => { if (!st.routes.some(r => r.id === d.id)) st.routes.push(demoRoute(d, now())); });
+    st.removed = [];
+    saveDemoStore(st);
+    renderSavedRoutes();
+    maps() && maps().refreshRoutes();
   }
   function toggleUnavailable(id){
     const r = byId(id);
     if (!r) return;
-    if (RS.status(r, now(), CFG) === 'unavailable'){ update(id, x => { x.unavailableUntil = null; x.unavailableWhy = null; }); }
+    if (RS.isUnavailable(r, now())){ update(id, x => { x.unavailableUntil = null; x.unavailableWhy = null; }); }
     else {
       const why = window.prompt('What’s wrong? (for example: road closed, gate locked, one-way)', '');
       if (why === null) return;
@@ -436,14 +548,16 @@
     if (!r) return;
     if (!RS.canShare(r)){ toast(r.testData === true ? 'Test routes can’t be shared.' : 'This route can’t be shared from here.'); return; }
     shareFor = id;
-    $('rm-share-title').textContent = r.name;
+    const demo = RS.isDemo(r);
+    $('rm-share-title').textContent = demo ? RS.demoName(r.name) : r.name;
+    $('rm-share-demo').hidden = !demo;
     $('rm-share-from').value = r.from.label;
     $('rm-share-to').value = r.to.label;
     $('rm-share-name').checked = false;
     $('rm-share-owner').value = (typeof profile !== 'undefined' && profile.name) ? profile.name : '';
     $('rm-share-owner-row').hidden = true;
     $('rm-share-hide').checked = true;
-    $('rm-share-expiry').value = String(CFG.share.defaultExpiryDays);
+    $('rm-share-expiry').value = String(demo ? 1 : CFG.share.defaultExpiryDays);   // a demo link: shortest by default
     $('rm-share-result').innerHTML = '';
     $('rm-share-create').disabled = false;
     $('rm-share-server').hidden = !!SHARE_API;
@@ -471,8 +585,15 @@
     $('rm-share-result').innerHTML = '<p class="rm-small">Creating the link…</p>';
     const payload = RS.sharePayload(r, shareOptions(), now(), CFG);
     try{
-      const res = await fetch(SHARE_API + '/v1/routes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const body = await res.json().catch(() => ({}));
+      const post = p => fetch(SHARE_API + '/v1/routes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+      let res = await post(payload);
+      let body = await res.json().catch(() => ({}));
+      // a Worker from before the "demo" status: send the status it knows. The name still starts with
+      // "DEMO ROUTE –", so the link, message and page keep saying it's a demo route.
+      if (res.status === 400 && body.error === 'bad_status' && payload.status === 'demo' && payload.name.startsWith(RS.DEMO_PREFIX)){
+        res = await post(Object.assign({}, payload, { status: 'personal' }));
+        body = await res.json().catch(() => ({}));
+      }
       if (!res.ok) throw Object.assign(new Error(body.error || 'http ' + res.status), { status: res.status, code: body.error });
       const link = SITE + '/route#' + body.id;
       update(r.id, x => { (x.shares = x.shares || []).push({ id: body.id, key: body.key, expiresAt: body.expiresAt, createdAt: now(), includeName: payload.ownerName != null, endsHidden: payload.endsHidden, revoked: false }); });
@@ -587,12 +708,13 @@
       const warn = (rt.warnings || []).map(w => RS.WARNINGS[w]).filter(Boolean);
       if (rt.senderCheck !== 'matched') warn.unshift('Not verified: the sender’s app didn’t confirm that it matches the road map.');
       if (body.reports && body.reports.total) warn.unshift(body.reports.total + ' people reported a problem with this route recently.');
-      $('rm-in-body').innerHTML = `<h3>${esc(rt.name)}</h3>
+      const demo = RS.isDemoShare(rt);
+      $('rm-in-body').innerHTML = `${demo ? `<div class="rm-demo-label">${esc(RS.STATUS.demo.label)}</div><p class="rm-small">Sample data from Rider’s Stop, shared to show how route sharing works. Nobody recorded this trip.</p>` : ''}<h3>${esc(rt.name)}</h3>
         <p class="rm-small">${esc(rt.from || 'Start')} → ${esc(rt.to || 'End')}${rt.ownerName ? ' · shared by ' + esc(rt.ownerName) : ''}</p>
         <div class="rm-stats-row"><div class="rm-stat"><b>${RS.km(rt.distanceM)}</b><span>distance</span></div>
-        ${rt.travelSec ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>recorded by the sender</span></div>` : ''}
+        ${rt.travelSec && !demo ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>recorded by the sender</span></div>` : ''}
         ${rt.estSec ? `<div class="rm-stat"><b>${RS.mins(rt.estSec)}</b><span>estimated</span></div>` : ''}</div>
-        <div class="badge-row"><span class="rm-chip st-shared">Shared with you</span>${rt.senderCheck === 'matched' ? '<span class="rm-chip good">Matched the road map (sender’s check)</span>' : '<span class="rm-chip warn">Not verified</span>'}</div>
+        <div class="badge-row">${demo ? '' : '<span class="rm-chip st-shared">Shared with you</span>'}${rt.senderCheck === 'matched' ? '<span class="rm-chip good">Matched the road map (sender’s check)</span>' : '<span class="rm-chip warn">Not verified</span>'}</div>
         ${warn.length ? `<ul class="rm-warn">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
         ${rt.endsHidden ? '<p class="rm-small">The first and last stretch are hidden for the sender’s privacy.</p>' : ''}
         <p class="rm-small">Check the road yourself before you rely on it. Shorter isn’t always safer.</p>
@@ -605,19 +727,20 @@
   }
   function keepIncoming(){
     if (!incoming) return;
-    const rt = incoming.data.route, path = RS.decode(rt.poly);
-    if (load().some(r => r.sharedFrom === incoming.id)){ toast('Already in My saved routes.'); return; }
+    const rt = incoming.data.route, path = RS.decode(rt.poly), demo = RS.isDemoShare(rt);
+    if (loadPersonal().some(r => r.sharedFrom === incoming.id)){ toast('Already in My saved routes.'); return; }
     const route = {
       id: newId(), origin: 'shared', sharedFrom: incoming.id, owner: 'someone-else',
-      name: rt.name, from: { label: rt.from || 'Start', lat: path[0].lat, lng: path[0].lng },
+      demo: demo || undefined,   // a demo route someone shared: it stays labelled as a demo
+      name: demo ? RS.demoName(rt.name) : rt.name, from: { label: rt.from || 'Start', lat: path[0].lat, lng: path[0].lng },
       to: { label: rt.to || 'End', lat: path[path.length - 1].lat, lng: path[path.length - 1].lng },
       poly: rt.poly, distanceM: rt.distanceM, recordedAt: now(), vehicle: rt.vehicle || 'car',
       // the sender's recorded time stays the sender's (never "You took"); with only an estimate, it stays an estimate
-      trips: rt.travelSec ? [{ at: now(), travelSec: rt.travelSec, by: 'sender' }] : rt.estSec ? [{ at: now(), travelSec: rt.estSec, estimated: true }] : [], check: null, reports: (incoming.data.reports || {}).total || 0, shares: [],
+      trips: rt.travelSec && !demo ? [{ at: now(), travelSec: rt.travelSec, by: 'sender' }] : rt.estSec ? [{ at: now(), travelSec: rt.estSec, estimated: true }] : [], check: null, reports: (incoming.data.reports || {}).total || 0, shares: [],
     };
-    const list = load(); list.unshift(route); save(list);
+    const list = loadPersonal(); list.unshift(route); savePersonal(list);
     closeIncoming();
-    toast('Saved. It’s marked “Shared with you” and will be checked on the map.');
+    toast(demo ? 'Saved. It stays marked as a demo route and will be checked on the map.' : 'Saved. It’s marked “Shared with you” and will be checked on the map.');
     checkRoute(route.id);
   }
   // report a problem with a shared route (the same reasons as the web page)
@@ -696,7 +819,7 @@
     const options = [];
     // 1. your saved routes that pass near here and end at the drop
     load().forEach(r => {
-      if (RS.status(r, now(), CFG) === 'unavailable' || isRevoked(r)) return;
+      if (RS.isUnavailable(r, now()) || isRevoked(r)) return;
       const p = pathOf(r);
       if (RS.dist(p[p.length - 1], c.to) > CFG.match.radiusM) return;
       const rest = RS.remainder(p, pos.here);
@@ -704,8 +827,8 @@
       const frac = rest.meters / Math.max(1, r.distanceM);
       // the time basis is named: a map estimate, a recorded trip (yours or the sender's), or a stored estimate
       const kind = RS.timeKind(r), base = (r.check && r.check.estSec) || RS.observedSec(r) || RS.estimatedSec(r);
-      const basis = r.check && r.check.estSec ? 'map estimate' : kind === 'you' ? 'your recorded trips' : kind === 'sender' ? 'recorded by the sender' : kind === 'estimated' ? (r.testData ? 'estimate, test route' : 'estimate') : 'no time known';
-      options.push({ kind: 'saved', name: r.name, path: rest.path, meters: rest.meters, sec: base ? Math.round(base * frac) : null,
+      const basis = r.check && r.check.estSec ? 'map estimate' : kind === 'you' ? 'your recorded trips' : kind === 'sender' ? 'recorded by the sender' : kind === 'estimated' ? (r.testData ? 'estimate, test route' : RS.isDemo(r) ? 'estimate, demo route' : 'estimate') : 'no time known';
+      options.push({ kind: 'saved', demo: RS.isDemo(r), name: r.name, path: rest.path, meters: rest.meters, sec: base ? Math.round(base * frac) : null,
         verified: r.check && r.check.status === 'matched', basis, routeId: r.id });
     });
     // 2. the map's road routes from here (Valhalla), other than the one you're on
@@ -733,7 +856,7 @@
     const time = ds == null ? 'time not known' : Math.abs(ds) < 60 ? 'about the same time' : RS.mins(Math.abs(ds)) + (ds > 0 ? ' faster' : ' slower');
     box.innerHTML = `<div class="rm-alert"><strong>Another way suggested</strong>
       <span class="rm-small">Demo: in a real ride your driver would send this. Here it’s made on this device.</span></div>
-      <p><b>${esc(p.name)}</b>${p.kind === 'saved' ? ' (your saved route)' : ''}</p>
+      <p><b>${esc(p.name)}</b>${p.kind === 'saved' ? (p.demo ? ' (demo route, not personally recorded)' : ' (your saved route)') : ''}</p>
       <p class="mono">${RS.km(p.meters)} to go instead of ${RS.km(p.cur.meters)} · ${esc(time)} (${esc(p.basis)})</p>
       <p class="rm-small">${dm > 0 ? RS.km(dm) + ' shorter' : RS.km(-dm) + ' longer'}. Your fare doesn’t change.</p>
       ${p.verified ? '' : '<p class="rm-warn-box">Not verified: this way hasn’t been matched to the road map. It may use a one-way, private or closed road.</p>'}
@@ -767,6 +890,7 @@
   let fromPop = false;
   function openSheet(id){
     SHEETS.forEach(s => { if (s !== id) $(s).hidden = true; }); $(id).hidden = false; $('rm-scrim').hidden = false;
+    $('rm-scrim').classList.toggle('light', id === 'rm-saved');   // the saved list keeps the map visible above it
     if (webBack && !(history.state && history.state.rmSheet)) history.pushState({ rmSheet: true }, '');
   }
   function closeSheet(id){
@@ -796,11 +920,12 @@
   window.routeMemory = {
     candidatesFor, savedCardHtml, start: startRecording, pause: pauseRecording, resume: resumeRecording, stop: stopRecording,
     save: saveDraft, discard: discardDraft, refill: fillGaps, open: openSavedRoutes, close: closeSavedRoutes, show, use, rename, remove,
+    details: toggleDetails, hideDemos, showDemos,
     toggleUnavailable, check: checkRoute, openShare, createLink, nativeShare, copy, revoke: revokeLink, linkInfo,
     openShared: openSharedLink, keepIncoming, closeIncoming, linkFromUrl, report: sendReport, syncShared: syncSharedCopies, suggest: suggestOtherWay,
     acceptReroute, rejectReroute, closeReroute, sheetOpen, closeTop, recording: () => !!rec,
     _links: (id, open) => { if (open) linksOpen.add(id); else linksOpen.delete(id); },
-    _load: load,   // tests
+    _load: load, _loadPersonal: loadPersonal, _demoStore: demoStore,   // tests
   };
 
   // ---------------------------------------------------------------- start-up
@@ -809,6 +934,7 @@
   function init(){
     if (init.done) return;
     init.done = true;
+    seedDemos();   // first open only
     $('rm-share-name') && $('rm-share-name').addEventListener('change', e => { $('rm-share-owner-row').hidden = !e.target.checked; });
     // a link opened in the website's planner (/#shared=<id>)
     if (load().some(r => r.origin === 'shared')) setTimeout(() => syncSharedCopies(), 3000);

@@ -373,18 +373,48 @@
     if (step !== 'ride') closeSafety();
     if (!['arriving','pickup','ride'].includes(step)) closeCancel();
     const sheet = document.getElementById('sheet');
-    if (sheet){ sheet.scrollTop = 0; sheet.dataset.step = step; }   // css: shorter sheet during the ride, so the map shows
+    if (sheet){ sheet.scrollTop = 0; sheet.dataset.step = step; }   // css: on a phone, map steps keep ~40% for the panel
+    setSheetExpanded(false);   // every step starts balanced
+    const toggle = document.getElementById('sheet-toggle');
+    if (toggle) toggle.hidden = !BALANCED_STEPS.includes(step);
     updateSheetHeight();
     document.dispatchEvent(new CustomEvent('stepchange', { detail: WIZARD_STEPS[i] }));
   }
 
+  // Phone, map steps (vehicle, routes, drivers, captain, ride): the panel is limited to about 40% of
+  // the screen (css .sheet[data-step]) so the route and markers stay visible; it scrolls inside.
+  // "Show more" lifts the limit until the next step or until tapped again.
+  const BALANCED_STEPS = ['vehicle','compare','drivers','arriving','pickup','ride'];
+  function setSheetExpanded(on){
+    const sheet = document.getElementById('sheet'), btn = document.getElementById('sheet-toggle');
+    if (sheet) sheet.classList.toggle('expanded', !!on);
+    if (btn){
+      btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+      btn.querySelector('.sheet-toggle-text').textContent = on ? 'Show the map' : 'Show more';
+    }
+  }
+  function toggleSheetSize(){
+    const sheet = document.getElementById('sheet');
+    setSheetExpanded(!sheet.classList.contains('expanded'));
+    updateSheetHeight();
+  }
+
   // The map controls sit just above the bottom sheet: share its height as --sheet-h.
+  // When the panel's height settles at a new value, the map re-fits the route into the space above it.
+  let lastSheetH = 0, refitTimer = null;
   function updateSheetHeight(){
     const sheet = document.getElementById('sheet');
     if (!sheet) return;
     const r = sheet.getBoundingClientRect();
     const coversBottom = r.width > window.innerWidth * 0.8;   // phone: sheet across the bottom
-    document.documentElement.style.setProperty('--sheet-h', (coversBottom ? Math.round(r.height) : 0) + 'px');
+    const h = coversBottom ? Math.round(r.height) : 0;
+    document.documentElement.style.setProperty('--sheet-h', h + 'px');
+    const step = WIZARD_STEPS[currentStep];
+    if (coversBottom && Math.abs(h - lastSheetH) > 24 && !sheet.classList.contains('expanded') && ['vehicle','compare','drivers','arriving','pickup'].includes(step)){
+      clearTimeout(refitTimer);
+      refitTimer = setTimeout(() => { if (window.liveMaps && window.liveMaps.refit) window.liveMaps.refit(); }, 250);
+    }
+    lastSheetH = h;
   }
   if (window.ResizeObserver){
     new ResizeObserver(updateSheetHeight).observe(document.getElementById('sheet'));
@@ -957,7 +987,7 @@
         : r.aiType === 'safer' ? '<span class="ai-chip">Safer pick</span>'
         : r.aiType === 'fastest-live' ? '<span class="ai-chip">Fastest · est.</span>'
         : r.aiType === 'alt-live' ? '<span class="ai-chip">Alternate</span>'
-        : r.aiType === 'saved' ? '<span class="ai-chip saved">My saved route</span>'
+        : r.aiType === 'saved' ? (r.saved && r.saved.status === 'demo' ? '<span class="ai-chip saved demo-route">Demo saved route</span>' : '<span class="ai-chip saved">My saved route</span>')
         : '<span class="ai-chip">Rider favourite</span>';
       const fare = fareFor(selectedVehicle, tripKm(r));
       const short = s => String(s).split(' — ')[0];
@@ -976,9 +1006,15 @@
           `<span class="tag applied${PICK_TAGS_BAD[t] ? ' bad' : ''}">${escapeHtml(t)}${counts[t] ? ` <b>${counts[t]}</b>` : ''}</span>`).join('')
         + (tagsSorted.length > 4 ? `<span class="tag more">+${tagsSorted.length - 4}</span>` : '');
       const count = state.reviews ? state.reviews.length : 0;
+      // compact card: the selected route shows everything; the others show the essentials and a "Details" button
+      const full = checked || expandedRoutes.has(r.id);
+      const brief = r.saved
+        ? (r.saved.status === 'demo' ? 'Demo route, not personally recorded' : '') + (r.saved.verdict ? (r.saved.status === 'demo' ? ' · ' : '') + r.saved.verdict : '')
+        : r.light == null ? 'No safety reports yet' : 'Lighting · ' + short(r.lightLbl) + ' · People · ' + short(r.footLbl);
+      const badBrief = r.saved ? !r.saved.suitable : (r.light != null && (r.light < 55 || r.foot < 55));
 
       return `
-      <div class="route-card" role="radio" tabindex="0" aria-checked="${checked}" data-id="${r.id}"
+      <div class="route-card${full ? '' : ' compact'}" role="radio" tabindex="0" aria-checked="${checked}" data-id="${r.id}"
            onclick="selectRoute('${r.id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();selectRoute('${r.id}')}">
         <div class="rc-top">
           <span class="radio-dot"></span>
@@ -991,18 +1027,21 @@
           ${recommended ? '<span class="rec-badge smart">Smart pick</span>' : ''}
           ${r.demo ? '<span class="ai-chip demo">Demo reports</span>' : ''}
         </div>
+        ${full ? `
         ${recommended ? whyHtml(pick) : ''}
         ${r.saved && window.routeMemory ? window.routeMemory.savedCardHtml(r) : ''}
         ${safety}
-        ${tagRow ? `<div class="tag-row card-tags">${tagRow}</div>` : ''}
-
+        ${tagRow ? `<div class="tag-row card-tags">${tagRow}</div>` : ''}` : `
+        <p class="rc-brief${badBrief ? ' warn' : ''}">${escapeHtml(brief)}</p>`}
+        ${checked ? '' : `<button type="button" class="rc-expand" aria-expanded="${full}" onclick="event.stopPropagation();toggleRouteDetails('${r.id}')">${full ? 'Fewer details' : 'Details'}</button>`}
+        ${full ? `
         <details class="rc-more" ${openDetails.has('route-' + r.id) ? 'open' : ''} onclick="event.stopPropagation()" ontoggle="rememberDetails('route-${r.id}', this.open)">
           <summary>Rider reviews${count ? ' (' + count + ')' : ''}${dataLive() ? ' · live' : ''}<svg class="icon" viewBox="0 0 24 24"><use href="#i-chev"/></svg></summary>
           ${details ? `<p class="rc-detail">${details}</p>` : ''}
           <div class="review-block">
             ${reviewListHtml(state.reviews, 'route-' + r.id)}
           </div>
-        </details>
+        </details>` : ''}
       </div>`;
     }).join('');
 
@@ -1012,12 +1051,22 @@
 
   // which "Tags & reviews" sections are open, so a re-render keeps them open
   const openDetails = new Set();
+  // routes (not selected) whose full details were opened with "Details"
+  const expandedRoutes = new Set();
+  function toggleRouteDetails(id){
+    if (expandedRoutes.has(id)) expandedRoutes.delete(id); else expandedRoutes.add(id);
+    renderRoutes();
+  }
   function rememberDetails(key, open){ if (open) openDetails.add(key); else openDetails.delete(key); }
 
   function selectRoute(id){
     selectedRoute = id;
+    expandedRoutes.delete(id);
     updateLiveTrip();
     renderRoutes();
+    // the selected card grows to show its details: keep its top in view inside the panel
+    const card = document.querySelector('#route-list .route-card[data-id="' + id + '"]');
+    if (card && card.scrollIntoView && WIZARD_STEPS[currentStep] === 'compare') card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     renderVehicles();
     document.dispatchEvent(new CustomEvent('routeselect', { detail: id }));
   }

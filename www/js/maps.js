@@ -128,7 +128,7 @@
     window.liveMaps = { suggest, confirmTrip, tripReady,
       // for js/route-ui.js (recorded and saved routes)
       drawOverlay, clearOverlay, fitPoints, traceCheck, routesBetween, chosenPoints,
-      ridePosition, rerouteRide, refreshRoutes: () => scheduleRoutes(0), setPlaces };
+      ridePosition, rerouteRide, refreshRoutes: () => scheduleRoutes(0), setPlaces, refit };
     $('use-my-location').hidden = false;
     $('map-tap-row').hidden = false;
     $('night-note-text').textContent = 'Night trip · check rider reviews';
@@ -205,13 +205,22 @@
     if (!S.live) return;
     const captainStep = step === 'arriving' || step === 'pickup';
     // tapping the map to move Pickup / Drop only makes sense while planning
-    $('map-tap-row').hidden = !(step === 'plan' || step === 'vehicle' || step === 'compare');
+    $('map-tap-row').hidden = step !== 'plan';
     if (!captainStep) moveCaptain(-1);
     if (step === 'plan') S.reroute = null;   // a new trip starts on its own route
     if (step === 'ride') setTimeout(showRide, 140); else clearRide();
+    S.step = step;
     setTimeout(captainStep && S.captain ? fitCaptain : fitToRoute, 120);
     if (step === 'plan' || step === 'vehicle' || step === 'compare'){ if (S.gps.allowed) startWatch(); }
     else stopWatch();
+  }
+
+  // fit what this step is about into the map above the panel (also when the panel changes height)
+  function refit(){
+    if (!S.live || !S.map) return;
+    const step = S.step;
+    if ((step === 'arriving' || step === 'pickup') && S.captain) fitCaptain();
+    else if (step !== 'ride') fitToRoute();   // during the ride the map follows the car
   }
 
   // Light / dark map to match the app theme. A new style drops our layers, so add them back.
@@ -878,11 +887,12 @@
     return true;
   }
   function clearOverlay(name){ if (S.overlays && S.overlays[name]){ delete S.overlays[name]; drawOverlay('_', []); delete S.overlays._; } }
-  function fitPoints(pts){
+  // above: a sheet open over the map (e.g. My saved routes): fit into the map left visible beside it
+  function fitPoints(pts, above){
     if (!S.map || !pts || !pts.length) return;
     const b = new S.lib.LngLatBounds(lngLat(pts[0]), lngLat(pts[0]));
     pts.forEach(p => b.extend(lngLat(p)));
-    S.map.fitBounds(b, { padding: mapPadding(), maxZoom: 16, duration: 400 });
+    S.map.fitBounds(b, { padding: mapPadding(above), maxZoom: 16, duration: 400 });
   }
 
   function routeError(e){
@@ -931,12 +941,12 @@
 
   // Keep the route in the part of the map you can see: below the top bar and
   // above the bottom panel (phones) or beside it (wide screens).
-  function mapPadding(){
+  function mapPadding(over){
     const box = $('live-map').getBoundingClientRect();
-    const sheet = $('sheet') ? $('sheet').getBoundingClientRect() : null;
+    const sheet = over ? over.getBoundingClientRect() : $('sheet') ? $('sheet').getBoundingClientRect() : null;
     const pad = { top: 120, right: 40, bottom: 40, left: 40 };
     if (sheet){
-      if (sheet.width > box.width * 0.8) pad.bottom = Math.max(40, box.bottom - sheet.top + 24);
+      if (sheet.width > box.width * 0.8) pad.bottom = Math.max(40, box.bottom - sheet.top + 56);   // clear of the map credits line above the panel
       else pad.left = Math.max(40, sheet.right - box.left + 24);
     }
     // MapLibre can't fit into a negative space; leave at least 80px of map

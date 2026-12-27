@@ -56,23 +56,24 @@
     const rt = body.route, path = RS.decode(rt.poly);
     if (path.length < 2) return fail('This route couldn’t be read.');
     drawMap(path);
-    const st = RS.STATUS[rt.status] || RS.STATUS.personal;
+    const demo = RS.isDemoShare(rt);   // sample data shared from the app: always says so
+    const st = demo ? RS.STATUS.demo : RS.STATUS[rt.status] || RS.STATUS.personal;
     const warn = (rt.warnings || []).map(w => RS.WARNINGS[w]).filter(Boolean);
     if (rt.senderCheck !== 'matched') warn.unshift('Not verified: the sender’s app didn’t confirm that this matches the road map.');
     if (body.reports && body.reports.total) warn.unshift(body.reports.total + (body.reports.total === 1 ? ' person' : ' people') + ' reported a problem with this route.');
     const isAndroid = /Android/i.test(navigator.userAgent);
     const plan = new URL('./#shared=' + id, location.href).href;
     const intent = 'intent://route/' + id + '#Intent;scheme=ridersstop;package=com.ridersstop.app;S.browser_fallback_url=' + encodeURIComponent(plan) + ';end';
-    card.innerHTML = `<h1>${esc(rt.name)}</h1>
+    card.innerHTML = `${demo ? `<div class="rm-demo-label">${esc(RS.STATUS.demo.label)}</div><p class="rm-small">Sample data from Rider’s Stop, shared to show how route sharing works. Nobody recorded this trip.</p>` : ''}<h1>${esc(rt.name)}</h1>
       <p class="rm-small">${esc(rt.from || 'Start')} → ${esc(rt.to || 'End')}${rt.ownerName ? ' · shared by ' + esc(rt.ownerName) : ''}</p>
       <div class="rm-stats-row"><div class="rm-stat"><b>${RS.km(rt.distanceM)}</b><span>distance</span></div>
-      ${rt.travelSec ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>recorded time</span></div>` : ''}
+      ${rt.travelSec && !demo ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>recorded time</span></div>` : ''}
       ${rt.estSec ? `<div class="rm-stat"><b>${RS.mins(rt.estSec)}</b><span>estimated time</span></div>` : ''}</div>
-      <div class="badge-row"><span class="rm-chip">${esc(st.label)}</span>${rt.senderCheck === 'matched' ? '<span class="rm-chip good">Matched the road map (sender’s check)</span>' : '<span class="rm-chip warn">Not verified</span>'}
+      <div class="badge-row"><span class="rm-chip${demo ? ' st-demo' : ''}">${esc(st.label)}</span>${rt.senderCheck === 'matched' ? '<span class="rm-chip good">Matched the road map (sender’s check)</span>' : '<span class="rm-chip warn">Not verified</span>'}
       <span class="rm-chip">${esc((RS.VEHICLE_CLASSES[rt.vehicle] || RS.VEHICLE_CLASSES.car).label)}</span></div>
       ${warn.length ? `<ul class="rm-warn">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       ${rt.endsHidden ? '<p class="rm-small">The first and last stretch are hidden for the sender’s privacy.</p>' : ''}
-      <p class="rm-small">${rt.recordedMonth ? 'Recorded ' + esc(rt.recordedMonth) + '. ' : ''}Link works until ${esc(new Date(body.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))}.</p>
+      <p class="rm-small">${rt.recordedMonth && !demo ? 'Recorded ' + esc(rt.recordedMonth) + '. ' : ''}Link works until ${esc(new Date(body.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }))}.</p>
       <p class="rm-warn-box">Anyone with this link can see this route. Check the road yourself before you rely on it: shorter isn’t always safer, and roads change.</p>
       <div class="rm-actions">
         ${isAndroid ? `<a class="rm-send-btn" href="${esc(intent)}">Open in the Rider’s Stop app</a>` : ''}

@@ -114,6 +114,13 @@ async function main(){
     const rej = async (what, b, want, opts) => { const r = await call('POST', '/v1/routes', Object.assign({ body: b }, opts)); check(what + ' → ' + want, r.status === 400 && r.body && r.body.error === want, r.body); };
     await rej('unknown field', route({ email: 'x' }), 'unknown_field');
     await rej('claiming "community verified"', route({ status: 'community' }), 'bad_status');
+    const demo = await call('POST', '/v1/routes', { body: route({ status: 'demo', name: 'DEMO ROUTE – Sample', travelSec: null }) });
+    check('a demo route (sample data) can be shared, and stays marked "demo"', demo.status === 201 && !!demo.body.id, demo.body);
+    if (demo.status === 201){
+      const g = await call('GET', '/v1/routes/' + demo.body.id);
+      check('the demo link returns status "demo" and the DEMO ROUTE name', g.body.route && g.body.route.status === 'demo' && g.body.route.name === 'DEMO ROUTE – Sample', g.body.route);
+      await call('DELETE', '/v1/routes/' + demo.body.id, { key: demo.body.key });   // not left live: the limits below count live links
+    }
     await rej('outside India', route({ poly: RS.encode([{ lat: 51.5, lng: -0.12 }, { lat: 51.51, lng: -0.13 }]) }), 'outside_area');
     await rej('broken path', route({ poly: '??' }), 'bad_path');
     await rej('one point only', route({ poly: RS.encode([PATH[0]]) }), 'bad_path');

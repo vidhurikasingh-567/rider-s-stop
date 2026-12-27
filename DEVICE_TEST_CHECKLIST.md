@@ -142,3 +142,25 @@ website deployed first.
       record a short walk with the tab open, Copy and Share….
 - [ ] Website on a computer: the share page shows the map beside the details; no app button.
 - [ ] Battery use during a 15-minute recording looks reasonable.
+
+## 12. Map and panel balance, compact route cards, demo saved routes (added 27 Dec: needs a new debug build)
+Checked in desktop Chrome at phone sizes only; not yet on a phone.
+- [ ] Choose ride, Pick a route, Pick a driver, captain arriving and the ride: the map takes about
+      60% of the screen and the panel about 40%; the route line and both pins are visible above
+      the panel; the panel scrolls inside; the bottom button stays on screen.
+- [ ] "Show more" at the top of the panel grows it; "Show the map" shrinks it back; each new step
+      starts at the balanced size. Also try a small phone, a tall phone and landscape.
+- [ ] Pick a route: the selected route shows its full safety details; the others are compact with
+      a Details button that opens them without selecting; tapping a card selects it.
+- [ ] My saved routes on first open: three routes marked "DEMO ROUTE – NOT PERSONALLY RECORDED",
+      after your own routes, with "Estimated travel time: … (demo route)" and no recorded time.
+- [ ] Each route shows four actions: Use for a trip, Show on map, Share, Details. Show on map keeps
+      the list open and draws the route above it.
+- [ ] Use for a trip with a demo route: it shows as "Demo saved route" next to the map's routes,
+      is never selected for you, and is never the Smart pick.
+- [ ] Share a demo route: the sheet says it's a demo route, the link lasts 1 day by default, and
+      the message and the page the link opens say "DEMO ROUTE – NOT PERSONALLY RECORDED". (With
+      the Worker not yet updated, the link still works and still says it's a demo.)
+- [ ] Remove a demo route, close and reopen the app: it stays removed and no duplicates appear.
+      Hide demo routes, reopen: still hidden. Show demo routes: three again. Your own routes never
+      change.

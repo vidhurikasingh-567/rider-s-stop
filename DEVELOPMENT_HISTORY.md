@@ -1152,3 +1152,47 @@ no other label says "test", test routes not shared); test16 125/125 (new: the la
 and on the card, no Share button, sharing refused, the GPS recording and the shared copy never
 show the test labels). The browser checks include the same checks for both TEST DATA journeys and
 for the genuine recording.
+
+**#119 · 27 Dec** `[App]` `[Web]` `[UI]`: map/panel balance, compact route cards, demo saved routes, a tidier Saved Routes list
+> I want you to improve the UI/UX of Rider's Stop, specifically the map visibility on the ride screens and the Saved Routes experience. …
+
+Branch `feature/ui-layout`, started from `feature/route-memory` (641f594). Not committed, pushed or deployed.
+Measured first: on a phone, Choose ride, Pick a route and Pick a driver gave the panel 79–86% of the
+screen and the map only 14–21%, mostly covered by the top bar.
+Outcome:
+- map steps (vehicle, routes, drivers, captain, ride) on a phone: the panel is limited to about
+  40% of the screen (at least 300 px unless that would leave the map under 40%) and scrolls inside;
+  "Show more" at the top of the panel lifts the limit until the next step; the map re-fits the
+  route above the panel when its height settles, with room for the map credits; the "Tap map" bar
+  shows only on the first step. Tablets and computers keep the side panel. Measured in Chrome:
+  60% map / 40% panel at 360×800, 384×832, 412×892 and 412×915; 53/47 at 360×640.
+- Pick a route: the selected route shows everything; other routes are compact (name, time,
+  distance, fare, badges, one summary line) with a Details button that opens them without
+  selecting.
+- demo saved routes: three real road routes in Bengaluru (from the public Valhalla route service,
+  OpenStreetMap data) in `js/demo-routes.js`, each with a name, ends, distance, the service's
+  estimate and a short description; no recorded time, because there is no genuine recorded sample.
+  Always labelled "DEMO ROUTE – NOT PERSONALLY RECORDED" (their own status; never "Personally
+  recorded", never counted as trips). Stored apart from your own routes ("ridersStopDemoRoutes"),
+  added once on first open; Remove demo route, Hide demo routes and Show demo routes never touch
+  your own routes and never make duplicates. They can be previewed, used for a trip (shown as
+  "Demo saved route", never selected or the Smart pick), checked on the map and shared: the link
+  is a real one (expiry 1 day by default, removal, privacy trimming as before) and its message,
+  page and saved copies say it's a demo; the name starts with "DEMO ROUTE –", so an older Worker
+  that doesn't know the new "demo" status (the app retries once with "personal") still shows it as
+  a demo. Demo routes can't be renamed, and a new recording is never added to one.
+- My saved routes: your routes first, then the demo routes; each card shows the name, distance and
+  travel time, the ends and vehicle, the status chips and four actions (Use for a trip, Show on map,
+  Share, Details); road notes, dates, Rename, Not passable now, Check on the map, Delete and the
+  share links are under Details. Show on map keeps the list open and draws the route above it; on
+  a phone the list leaves the top ~40% of the map visible.
+- Worker: accepts the status "demo" (needs a Worker deploy; not deployed).
+Tests: route rules 22/22 (new: the demo data, the demo label and status, sharing a demo); test16
+129/129 (updated for the new list and compact cards; two link checks now wait for the Worker's
+answer instead of a fixed 0.5 s, which failed once while the computer was busy); new test18 84/84
+(demo routes: labels, no duplicates on reopening, your routes byte-for-byte untouched, preview,
+comparison, sharing through the local Worker, the recipient's page and copy, an older Worker,
+removing a link, remove/hide/show; compact cards; the panel toggle); Worker share links 65/65
+(new: a demo route can be shared and stays "demo"); `npm test` all passed (fairness 28/28, app
+14/14 files, Worker search 108/108). Layout in desktop Chrome at six phone sizes: 88/88 checks
+(map ≥ 40%, pins above the panel, main button on screen, Show more works). Not tested on a phone.

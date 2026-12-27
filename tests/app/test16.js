@@ -17,7 +17,11 @@ const FIX = require(path.join(__dirname, '..', 'routes', 'fixtures', 'mg-road-cu
 const ROADS = FIX.routes.map(r => ({ path: RS.decode(r.shape), sec: r.sec }));
 const ROAD = ROADS[0].path, ROAD_M = RS.pathLength(ROAD);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// wait for something the local Worker answers (up to 5 s; a busy computer can be slower than a fixed pause)
+const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end){ try{ if (fn()) return true; }catch(e){} await sleep(50); } return false; };
 const txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '(none)';
+// My saved routes: open "Details" on the first item (or the first whose text matches re)
+const openDet = (doc, re) => { const it = [...doc.querySelectorAll('.rm-item')].find(e => !re || re.test(e.textContent)); const b = it && [...it.querySelectorAll('button')].find(x => x.textContent === 'Details'); if (b) b.click(); };
 const WORKER_DIR = path.join(root, '..', 'worker'), WPORT = 8798, WORKER = `http://127.0.0.1:${WPORT}`;
 const ORIGIN = 'http://localhost:8080';
 
@@ -215,12 +219,18 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     group = 'my saved routes';
     $('routes-group').querySelectorAll('button')[0].click(); await sleep(30);
     const item = txt(d.querySelector('.rm-item'));
-    check('listed with status and check', /My MG Road shortcut/.test(item) && /Personally recorded/.test(item) && /Matches the road map/.test(item) && /narrow lanes/i.test(item), item);
+    check('listed with name, distance, time, status and check; road notes counted', /My MG Road shortcut/.test(item) && /\d\.\d km · You took \d+ min/.test(item) && /Personally recorded/.test(item) && /Matches the road map/.test(item) && /\d road notes?/.test(item), item);
+    const mainBtns = [...d.querySelectorAll('.rm-item .rm-main-actions button')].map(b => b.textContent);
+    check('four clear actions on the card: Use for a trip, Show on map, Share, Details', JSON.stringify(mainBtns) === JSON.stringify(['Use for a trip', 'Show on map', 'Share', 'Details']), mainBtns);
+    openDet(d);
+    const itemOpen = txt(d.querySelector('.rm-item'));
+    check('Details shows the road notes and the other actions', /narrow lanes/i.test(itemOpen) && /Rename/.test(itemOpen) && /Not passable now/.test(itemOpen) && /Delete/.test(itemOpen), itemOpen);
     log.promptAnswer = 'MG Road shortcut';
     [...d.querySelectorAll('.rm-item button')].find(b => b.textContent === 'Rename').click(); await sleep(30);
     check('rename', JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes'))[0].name === 'MG Road shortcut');
     [...d.querySelectorAll('.rm-item button')].find(b => b.textContent === 'Show on map').click(); await sleep(30);
-    check('preview a saved route on the map', ov().some(f => f.properties.set === 'saved') && $('rm-saved').hidden);
+    check('preview a saved route on the map, with the list still open (route drawn above it)', ov().some(f => f.properties.set === 'saved') && !$('rm-saved').hidden && d.querySelector('.rm-item.showing'));
+    run('routeMemory.close()'); await sleep(30);
 
     // ============================================================ with the map's routes
     group = 'route choice';
@@ -230,7 +240,12 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     const cards = [...d.querySelectorAll('.route-card')];
     const names = cards.map(c => txt(c.querySelector('.route-name')));
     check('the map’s routes are kept, and My saved route is added after them', cards.length === 3 && /Mahatma Gandhi Road/.test(names[0]) && /Kasturba Road/.test(names[1]) && names[2] === 'MG Road shortcut', names);
-    const sc = txt(cards[2]);
+    const scBrief = txt(cards[2]);
+    check('not selected: the saved card is compact (name, time, fare, label, verdict, Details), without the full notes', cards[2].classList.contains('compact') && /My saved route/.test(scBrief) && /Usable: compare the times/.test(scBrief) && /Details/.test(scBrief) && !/narrow lanes/i.test(scBrief), scBrief);
+    cards[2].querySelector('.rc-expand').click(); await sleep(30);
+    const scCard = [...d.querySelectorAll('.route-card')][2];
+    check('"Details" opens the full card without selecting it', !scCard.classList.contains('compact') && scCard.getAttribute('aria-checked') === 'false', scCard.className);
+    const sc = txt(scCard);
     check('saved route card: label, status, check, map estimate, your time, comparison', /My saved route/.test(sc) && /Personally recorded/.test(sc) && /Matches the road map/.test(sc)
       && /Map estimate \d+ min/.test(sc) && /You took \d+ min/.test(sc) && /(faster|slower) than Via Mahatma Gandhi Road|About the same time/.test(sc), sc);
     check('road notes shown, and "shorter isn’t always better"', /narrow lanes/i.test(sc) && /Shorter isn’t always better/.test(sc), sc);
@@ -383,14 +398,15 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
       poly: RS.encode(ROAD), distanceM: 2830, recordedAt: Date.now(), vehicle: 'three-wheeler', trips: [{ at: Date.now(), travelSec: 2700, estimated: true }], check: null, shares: [] }]);
     app2.w.localStorage.setItem('ridersStopSavedRoutes', JSON.stringify(withEst));
     app2.run('routeMemory.open()'); await sleep(50);
+    openDet(app2.d, /TEST DATA est/);
     const estItem = txt([...app2.d.querySelectorAll('.rm-item')].find(e => /TEST DATA est/.test(e.textContent)));
-    check('estimated time in the list: "est. 45 min" and "Estimated travel time: 45 min (test route)"', /est\. 45 min/.test(estItem) && /Estimated travel time: 45 min \(test route\)/.test(estItem) && !/You took/.test(estItem), estItem);
+    check('estimated time in the list: "2.8 km · Estimated travel time: 45 min (test route)"', /2\.8 km · Estimated travel time: 45 min \(test route\)/.test(estItem) && !/You took/.test(estItem), estItem);
     const estCard = app2.run('routeMemory.savedCardHtml(routeMemory.candidatesFor(' + JSON.stringify(ROAD[0]) + ', ' + JSON.stringify(END0) + ', []).find(c => /TEST DATA est/.test(c.name)))');
     check('estimated time on the route card: "Estimated travel time: 45 min (test route)"', /Estimated travel time: 45 min \(test route\)/.test(estCard) && !/You took/.test(estCard), estCard);
     const estSec = app2.run('routeMemory.candidatesFor(' + JSON.stringify(ROAD[0]) + ', ' + JSON.stringify(END0) + ', []).find(c => /TEST DATA est/.test(c.name)).sec');
     check('the card’s headline time is the same estimate (45 min), not a guess from the distance', estSec === 2700, estSec);
     // a TEST DATA route is labelled as test data, never as a recording, and is never shared
-    check('test route in the list: "Test route (not recorded)" and "Added <date>", not "Personally recorded" or "recorded"', /Test route \(not recorded\)/.test(estItem) && /Added \d{1,2} [A-Z][a-z]{2} \d{4}/.test(estItem) && !/Personally recorded/.test(estItem) && !/recorded \d/.test(estItem), estItem);
+    check('test route in the list: "Test route (not recorded)" and "Added <date>", not "Personally recorded" or "recorded"', /Test route \(not recorded\)/.test(estItem) && /Added \d{1,2} [A-Z][a-z]{2} \d{4}/.test(estItem) && !/Personally recorded/.test(estItem) && !/recorded \d/i.test(estItem), estItem);
     check('test route card: "Test route (not recorded)" chip, not "Personally recorded"', /Test route \(not recorded\)/.test(estCard) && !/Personally recorded/.test(estCard), estCard);
     const estBtns = [...([...app2.d.querySelectorAll('.rm-item')].find(e => /TEST DATA est/.test(e.textContent)) || app2.d).querySelectorAll('button')].map(b => b.textContent);
     check('a test route has no Share button (still Show on map, Use for a trip, Delete)', !estBtns.includes('Share') && estBtns.includes('Show on map') && estBtns.includes('Use for a trip') && estBtns.includes('Delete'), estBtns);
@@ -400,24 +416,29 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     const ownList = JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes')).filter(r => r.origin === 'recorded');
     check('the GPS-recorded route stays "Personally recorded" or "Travelled repeatedly", with its recording date', ownList.length >= 1 && ownList.every(r => !r.testData && ['personal', 'repeated'].includes(RS.status(r, Date.now())) && r.recordedAt > Date.now() - 3600e3), ownList.map(r => [r.name, RS.status(r, Date.now()), !!r.testData]));
     run('routeMemory.open()'); await sleep(50);
+    if (!/Recorded \d/.test(txt(d.querySelector('.rm-item')))) openDet(d, /MG Road shortcut/);
     const ownItem = txt([...d.querySelectorAll('.rm-item')].find(e => /MG Road shortcut/.test(e.textContent)));
-    check('the recorded route in the list: "recorded <date>", no "Test route" or "Added"', /recorded \d{1,2} [A-Z][a-z]{2} \d{4}/.test(ownItem) && /(Personally recorded|Travelled repeatedly)/.test(ownItem) && !/Test route/.test(ownItem) && !/Added \d/.test(ownItem), ownItem);
+    check('the recorded route in the list: "Recorded <date>", no "Test route" or "Added"', /Recorded \d{1,2} [A-Z][a-z]{2} \d{4}/.test(ownItem) && /(Personally recorded|Travelled repeatedly)/.test(ownItem) && !/Test route/.test(ownItem) && !/Added \d/.test(ownItem), ownItem);
     run('routeMemory.closeTop()'); await sleep(20);
+    openDet(app2.d, /MG Road shortcut/);
     const sharedNow = txt([...app2.d.querySelectorAll('.rm-item')].find(e => /MG Road shortcut/.test(e.textContent)));
-    check('the shared copy keeps "Shared with you" and "shared with you", no test labels', /Shared with you/.test(sharedNow) && /shared with you/.test(sharedNow) && !/Test route/.test(sharedNow) && !/Added \d/.test(sharedNow), sharedNow);
+    check('the shared copy keeps "Shared with you" (chip and details), no test labels', (sharedNow.match(/Shared with you/g) || []).length >= 2 && /Shared with you · saved \d/.test(sharedNow) && !/Test route/.test(sharedNow) && !/Added \d/.test(sharedNow), sharedNow);
     app2.w.localStorage.setItem('ridersStopSavedRoutes', JSON.stringify(mine2));   // back to the shared copy only
     app2.run('routeMemory.open()'); await sleep(50);
 
     group = 'manage links';
     $('rm-share') && run("routeMemory.closeTop()");
     $('routes-group').querySelectorAll('button')[0].click(); await sleep(30);
+    if (!d.querySelector('.rm-item .rm-details')) openDet(d);
     const views = [...d.querySelectorAll('.rm-link-row button')].filter(b => b.textContent === 'Views');
     check('both links listed with Views and Remove link', views.length === 2 && d.querySelectorAll('.rm-link-row button.danger').length === 2);
-    views[views.length - 1].click(); await sleep(500);   // the first link (list is newest first)
+    views[views.length - 1].click();   // the first link (list is newest first)
+    await until(() => /\d+ views?/.test(txt(d.querySelector('.rm-links'))));
     const rows = txt(d.querySelector('.rm-links'));
     check('owner sees views and the problem report, with its reason', /\d+ views?/.test(rows) && /1 problem report \(Road closed\)/.test(rows), rows);
     const removeBtns = [...d.querySelectorAll('.rm-link-row button.danger')];
-    removeBtns[removeBtns.length - 1].click(); await sleep(500);
+    removeBtns[removeBtns.length - 1].click();
+    await until(() => JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes'))[0].shares.find(s => s.id === shareId).revoked === true);
     list = JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes'));
     const s1 = list[0].shares.find(s => s.id === shareId);
     check('Remove link: marked removed and the key forgotten', s1.revoked === true && !s1.key);
@@ -440,7 +461,8 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     app2.run('routeMemory.open()'); await sleep(50);
     const item2 = txt(app2.d.querySelector('.rm-item'));
     check('the list shows "Revoked / Unavailable" and explains it', /Revoked \/ Unavailable/.test(item2) && /removed the link\. Your copy is kept so you can look at it, but it isn’t offered for trips or rides/.test(item2), item2);
-    const btns2 = [...app2.d.querySelectorAll('.rm-item .rm-actions button')].map(b => b.textContent);
+    openDet(app2.d);
+    const btns2 = [...app2.d.querySelectorAll('.rm-item button')].map(b => b.textContent);
     check('a revoked copy can be viewed and deleted, but not used for a trip, marked passable or reported', btns2.includes('Show on map') && btns2.includes('Delete') && !btns2.includes('Use for a trip') && !btns2.some(b => /passable|available/i.test(b)) && !app2.d.querySelector('.rm-item .rm-report'), btns2);
     app2.run("routeMemory.use(JSON.parse(localStorage.getItem('ridersStopSavedRoutes'))[0].id)"); await sleep(50);
     check('Use for a trip is refused for a revoked copy, with the reason', /removed the link, so it can’t be used for a trip/.test(txt(app2.$('rm-toast'))));
@@ -461,12 +483,13 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     const expItem = txt([...app2.d.querySelectorAll('.rm-item')].find(e => /Expired share/.test(e.textContent)));
     check('the list shows "Link expired", and the copy can still be used for a trip', /Link expired/.test(expItem) && /Use for a trip/.test(expItem), expItem);
     // the recipient deletes copies themselves
-    [...app2.d.querySelectorAll('.rm-item')].forEach(() => {});
-    [...app2.d.querySelectorAll('.rm-item .rm-actions button.danger')][0].click(); await sleep(100);
+    openDet(app2.d, /Expired share/);
+    [...app2.d.querySelectorAll('.rm-item')].find(e => /Expired share/.test(e.textContent)).querySelector('.rm-actions button.danger').click(); await sleep(100);
     check('the recipient can delete a copy by hand', JSON.parse(app2.w.localStorage.getItem('ridersStopSavedRoutes')).length === 1);
     app2.run('routeMemory.close()'); await sleep(300);
 
     group = 'delete';
+    if (!d.querySelector('.rm-item .rm-details')) openDet(d);
     d.querySelector('.rm-item .danger') && [...d.querySelectorAll('.rm-item .rm-actions button.danger')][0].click(); await sleep(600);
     check('deleting the route removes it and its remaining live link', JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes')).length === 0 && (await fetch(WORKER + '/v1/routes/' + id2)).status === 410);
     run("routeMemory.close()");

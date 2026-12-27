@@ -316,3 +316,70 @@ test('test routes are labelled "Test route (not recorded)" and genuine recording
   assert.throws(() => RS.sharePayload(test, {}, T0), /test routes are not shared/);
   assert.equal(RS.sharePayload(saved(), {}, T0).status, 'personal');
 });
+
+// ---------------------------------------------------------------- demo routes (sample data included with the app)
+const DEMOS = require(path.join(__dirname, '..', '..', 'www', 'js', 'demo-routes.js'));
+const demoOf = (src, extra = {}) => Object.assign({
+  id: src.id, origin: 'demo', demo: true, name: src.name, description: src.description, from: src.from, to: src.to, poly: src.poly,
+  distanceM: src.distanceM, vehicle: src.vehicle, addedAt: T0, trips: [{ at: T0, travelSec: src.estSec, estimated: true }], check: null, shares: [],
+}, extra);
+
+test('demo routes: 3 real road routes with a name, ends, distance, estimate and description; no recorded time', () => {
+  assert.equal(DEMOS.length, 3);
+  assert.equal(new Set(DEMOS.map(d => d.id)).size, 3);
+  for (const d of DEMOS){
+    assert.match(d.id, /^demo-/);
+    assert.ok(d.name.length > 5 && d.name.length <= 60 && d.description.length > 20, d.id);
+    assert.ok(d.from.label && d.to.label, d.id);
+    assert.ok(['two-wheeler', 'three-wheeler', 'car'].includes(d.vehicle), d.id);
+    assert.ok(Number.isInteger(d.estSec) && d.estSec > 60, d.id);
+    assert.equal(d.travelSec, undefined, 'no recorded time: there is no genuine recorded sample');
+    const path = RS.decode(d.poly);
+    assert.ok(path.length > 20, d.id);
+    assert.ok(path.every(p => p.lat > 12.8 && p.lat < 13.1 && p.lng > 77.4 && p.lng < 77.8), 'in Bengaluru: ' + d.id);
+    assert.ok(Math.abs(RS.pathLength(path) - d.distanceM) / d.distanceM < 0.05, 'distance matches the path: ' + d.id);
+    assert.ok(RS.dist(path[0], d.from) < 5 && RS.dist(path[path.length - 1], d.to) < 5, 'ends at the path ends: ' + d.id);
+  }
+});
+
+test('demo routes are always labelled "DEMO ROUTE – NOT PERSONALLY RECORDED", never as a recording', () => {
+  const r = demoOf(DEMOS[0]);
+  assert.equal(RS.STATUS.demo.label, 'DEMO ROUTE – NOT PERSONALLY RECORDED');
+  assert.equal(RS.status(r, T0), 'demo');
+  assert.equal(RS.status(Object.assign({}, r, { unavailableUntil: T0 + 864e5 }), T0), 'demo', 'still a demo when marked not passable');
+  assert.ok(RS.warningsFor(Object.assign({}, r, { unavailableUntil: T0 + 864e5 }), null, T0).includes('unavailable'), '…and the not-passable note still applies');
+  assert.equal(RS.compare(Object.assign({}, r, { unavailableUntil: T0 + 864e5 }), [], null, T0).suitable, false);
+  assert.equal(RS.timeKind(r), 'estimated');
+  assert.equal(RS.timeText(r), 'Estimated travel time: ' + RS.mins(DEMOS[0].estSec) + ' (demo route)');
+  assert.equal(RS.observedSec(r), null, 'no recorded time');
+  // three trips that are estimates never make it "Travelled repeatedly"; only route.demo === true makes a demo
+  assert.equal(RS.status(demoOf(DEMOS[0], { trips: [1, 2, 3].map(i => ({ at: T0, travelSec: 900, estimated: true })) }), T0), 'demo');
+  assert.equal(RS.status(saved({ demo: 'yes' }), T0), 'personal');
+  assert.equal(RS.status(saved({ name: 'DEMO ROUTE – my own' }), T0), 'personal', 'a name alone never makes a saved route a demo');
+});
+
+test('sharing a demo route: the link says it is a demo (status and name), with no recorded time or month', () => {
+  const r = demoOf(DEMOS[1], { recordedAt: T0 });
+  assert.equal(RS.canShare(r), true);
+  const p = RS.sharePayload(r, { hideEnds: true, expiryDays: 1 }, T0);
+  assert.equal(p.status, 'demo');
+  assert.ok(p.name.startsWith('DEMO ROUTE – ') && p.name.length <= 60, p.name);
+  assert.equal(RS.demoName('DEMO ROUTE – Sample'), 'DEMO ROUTE – Sample', 'the prefix is not doubled');
+  assert.equal(RS.demoName('DEMO ROUTE - Koramangala'), 'DEMO ROUTE – Koramangala');
+  assert.equal(p.travelSec, null);
+  assert.equal(p.estSec, DEMOS[1].estSec);
+  assert.equal(p.recordedMonth, null);
+  assert.equal(p.expiryDays, 1);
+  assert.ok(p.endsHidden);
+  assert.ok(RS.isDemoShare(p));
+  assert.ok(RS.isDemoShare({ status: 'personal', name: p.name }), 'still a demo where the server only kept "personal"');
+  assert.ok(!RS.isDemoShare(RS.sharePayload(saved(), {}, T0)));
+  const text = RS.shareText(p, 'https://example.invalid/route#x');
+  assert.match(text, /^DEMO ROUTE – NOT PERSONALLY RECORDED\n/);
+  assert.match(text, /Status: DEMO ROUTE – NOT PERSONALLY RECORDED/);
+  assert.match(text, /Estimated travel time: /);
+  assert.doesNotMatch(text, /Recorded travel time|Personally recorded/);
+  // copies of shared routes (demo or not) are never shared on
+  assert.equal(RS.canShare(Object.assign({}, r, { origin: 'shared' })), false);
+  assert.throws(() => RS.sharePayload(saved({ origin: 'shared' }), {}, T0), /not shared/);
+});

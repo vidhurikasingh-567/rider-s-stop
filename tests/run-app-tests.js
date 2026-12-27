@@ -26,6 +26,7 @@ const offline = [
   ['test14.js', 'no-map fallback and the demo-login label'],
   ['test15.js', 'driver ratings, fair fares, complaints, review page (demo)'],
   ['test16.js', 'route recording, saved routes, another way, share links (local Worker)'],
+  ['test18.js', 'demo saved routes, Saved Routes list, compact route cards, map/panel balance (local Worker)'],
 ];
 const liveTests = [
   ['test13.js', 'LIVE: real Worker cache, Valhalla and Photon (optional)',

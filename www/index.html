@@ -173,6 +173,10 @@
 <!-- ============ bottom sheet: one panel per step ============ -->
 <main class="sheet" id="sheet">
   <div class="sheet-handle" aria-hidden="true"></div>
+  <!-- phone, map steps: the panel keeps ~40% of the screen so the map stays useful; this button shows more of the panel -->
+  <button type="button" class="sheet-toggle" id="sheet-toggle" aria-controls="sheet" aria-expanded="false" hidden onclick="toggleSheetSize()">
+    <span class="sheet-toggle-bar" aria-hidden="true"></span><span class="sheet-toggle-text">Show more</span>
+  </button>
 
   <!-- 1. Where to? -->
   <section id="plan" class="panel">
@@ -641,6 +645,7 @@
     <button type="button" class="back-btn" onclick="routeMemory.closeTop()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
   </div>
   <p class="rm-warn-box"><b>Anyone with the link can see this route</b>, even people you didn’t send it to. Only the route is shared: not your account, phone number, live location or other trips. You can remove the link at any time.</p>
+  <p class="rm-warn-box rm-demo-box" id="rm-share-demo" hidden><b>DEMO ROUTE – NOT PERSONALLY RECORDED.</b> This is sample data included with the app. The link, the message and the page your link opens all say it’s a demo route, and its name starts with “DEMO ROUTE –”. Try it: the link works like a real one and you can remove it at any time.</p>
   <p class="rm-warn-box" id="rm-share-unverified" hidden>This route isn’t verified against the road map. It will be marked “Not verified” for the people you share it with.</p>
   <p class="rm-warn-box" id="rm-share-server" hidden>This build isn’t connected to the Rider’s Stop server, so only the route details can be sent, without a link.</p>
   <div class="rm-two">
@@ -745,6 +750,7 @@
 <script src="js/guide.js"></script>
 <script src="js/native.js"></script>
 <script src="js/route-memory.js"></script>
+<script src="js/demo-routes.js"></script>
 <script src="js/route-ui.js"></script>
 <script src="js/maps.js"></script>
 </body>

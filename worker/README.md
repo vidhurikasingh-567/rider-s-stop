@@ -42,7 +42,7 @@ The same Worker and the same SQLite Durable Object also keep **shared route link
 |---|---|
 | Ids and keys | The link id is 128 random bits and can't be guessed. The owner key is 256 random bits; only its SHA-256 hash is stored. |
 | Stored | Only the shared route: name, the two labels, the path, distance, times, status, road notes, vehicle type, month recorded, and a name only if the owner chose to include it. No account, device id, times of day, live location or other trips. |
-| Checks | JSON ≤ 64 KB, at most 5,000 points, all inside India, 50 m to 300 km. Unknown fields refused. The server measures the distance itself. "Community verified" can't be claimed by a client. The road check is labelled as the sender's. |
+| Checks | JSON ≤ 64 KB, at most 5,000 points, all inside India, 50 m to 300 km. Unknown fields refused. The server measures the distance itself. Status is one of personal, repeated, unavailable or demo (a sample route included with the app; added 27 Dec, needs a Worker deploy). "Community verified" can't be claimed by a client. The road check is labelled as the sender's. |
 | Expiry and removal | 1, 7 (default) or 30 days. On removal or expiry the route itself is deleted; a small record stays for 30 days so the link can say "removed" or "expired". |
 | Limits | `SHARE_PER_IP_DAY` (20 new links), `SHARE_MAX_ACTIVE` (2,000 live links), `SHARE_READ_PER_IP_MINUTE` (60 views). |
 | Sign-in | With `REQUIRE_AUTH="true"`, creating a link needs a Firebase token; viewing never does (the link is the permission). In development mode there are no accounts, so the owner is "whoever holds the key", which stays on the phone that made the link. |

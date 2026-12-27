@@ -20,7 +20,7 @@
 import { authenticate } from './auth.js';
 
 const INDIA = { minLon: 68, maxLon: 98, minLat: 6, maxLat: 38 };
-const STATUSES = new Set(['personal', 'repeated', 'unavailable']);
+const STATUSES = new Set(['personal', 'repeated', 'unavailable', 'demo']);   // demo: sample route included with the app
 const CHECKS = new Set(['matched', 'partial', 'failed', 'unchecked']);
 const VEHICLES = new Set(['two-wheeler', 'three-wheeler', 'car']);
 const WARNINGS = new Set(['mismatch', 'not-on-map', 'unchecked', 'unpaved', 'private', 'narrow', 'not-for-cars', 'stale', 'gap', 'gap-missing', 'unavailable']);

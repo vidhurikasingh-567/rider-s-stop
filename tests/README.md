@@ -35,7 +35,8 @@ A test fails if it exits with an error, prints a `FAIL` line, or reports page er
 | test12.js | search result labels (takes a second argument: the maps.js to load) | yes |
 | test14.js | no-map fallback and the demo-login label (8 checks) | yes |
 | test15.js | driver ratings, fair fares, complaints, review page; demo data (56 checks) | yes |
-| test16.js | route recording, saved routes, another way, share links, web version (125 checks; starts the local Worker) | yes |
+| test16.js | route recording, saved routes, another way, share links, web version (129 checks; starts the local Worker) | yes |
+| test18.js | demo saved routes (labels, sharing, remove/hide, no duplicates), Saved Routes list, compact route cards, map/panel balance (84 checks; starts the local Worker) | yes |
 | test17.js | **live**: road check and gap filling with the real Valhalla | no, `npm run test:live` |
 | test13.js | **live**: real Worker cache, Valhalla and Photon | no, `npm run test:live` |
 | test.js | legacy: from when the app was one script file | no |
@@ -43,7 +44,7 @@ A test fails if it exits with an error, prints a `FAIL` line, or reports page er
 | demo-trip.js | helper: picks the two demo places by tapping, as a user must | (helper) |
 
 Tests 2, 4–10 and 12 mostly print what they observe for a person to read.
-The runner fails them only on errors. Tests 11, 14, 15 and 16 (and 13, 17) check each expected value.
+The runner fails them only on errors. Tests 11, 14, 15, 16 and 18 (and 13, 17) check each expected value.
 
 `fixtures/maps-before-search-fixes.js` is the maps.js from before the two search fixes. To see the
 before/after difference: `node tests/app/test12.js www tests/app/fixtures/maps-before-search-fixes.js`.
@@ -72,7 +73,7 @@ The demo review page can be opened with `npm run serve` and then
 
 ## Route rules tests (`tests/routes/`)
 
-`npm run test:routes` runs `route-memory.test.js` (19 tests) against `www/js/route-memory.js`.
+`npm run test:routes` runs `route-memory.test.js` (22 tests) against `www/js/route-memory.js`.
 The GPS readings are **simulated**: made along a real road route saved from Valhalla
 (`fixtures/mg-road-cubbon-park.json`, MG Road to Cubbon Park, Bengaluru), with noise, bad
 readings, pauses and gaps added. Real GPS is tested on a phone (`DEVICE_TEST_CHECKLIST.md`).

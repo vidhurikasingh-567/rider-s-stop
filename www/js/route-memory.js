@@ -41,7 +41,15 @@
     shared:      { label: 'Shared with you',         note: 'Someone else recorded this route. Not checked by you.' },
     // TEST DATA added for local testing (route.testData): never a recording, never "Personally recorded"
     test:        { label: 'Test route (not recorded)', note: 'Test data added for testing. Nobody recorded this trip.' },
+    // demo routes included with the app (route.demo): sample data, never a recording; the label always shows
+    demo:        { label: 'DEMO ROUTE – NOT PERSONALLY RECORDED', note: 'Sample route included with Rider’s Stop to show how saved routes work. Nobody recorded this trip.' },
   };
+  // a shared demo route carries this at the start of its name, so it stays marked as a demo
+  // even where the server or an older copy of the app doesn't know the "demo" status
+  const DEMO_PREFIX = 'DEMO ROUTE – ';
+  const isDemo = route => !!route && route.demo === true;
+  const isDemoShare = rt => !!rt && (rt.status === 'demo' || String(rt.name || '').startsWith(DEMO_PREFIX));
+  const isUnavailable = (route, now) => !!(route && route.unavailableUntil && route.unavailableUntil > now);
 
   const VEHICLE_CLASSES = {
     'two-wheeler':   { label: 'Two-wheeler', costing: 'motorcycle' },
@@ -326,7 +334,7 @@
   // the one line that says what a saved route's travel time is
   function timeText(route){
     const k = timeKind(route);
-    if (k === 'estimated') return 'Estimated travel time: ' + mins(estimatedSec(route)) + (route.testData ? ' (test route)' : '');
+    if (k === 'estimated') return 'Estimated travel time: ' + mins(estimatedSec(route)) + (route.testData ? ' (test route)' : isDemo(route) ? ' (demo route)' : '');
     if (k === 'sender') return 'Recorded travel time (by the sender): ' + mins(observedSec(route));
     if (k === 'you'){ const n = recordedTrips(route).length; return 'You took ' + mins(observedSec(route)) + (n > 1 ? ' (typical of ' + n + ' trips)' : ''); }
     return '';
@@ -334,7 +342,8 @@
 
   function status(route, now, cfg){
     const c = cfg || config();
-    if (route.unavailableUntil && route.unavailableUntil > now) return 'unavailable';
+    if (isDemo(route)) return 'demo';                   // always labelled as a demo, also when unavailable or shared
+    if (isUnavailable(route, now)) return 'unavailable';
     if (route.origin === 'shared') return 'shared';
     if (route.testData === true) return 'test';         // only test data carries this flag; recordings never do
     if (route.communityVerified) return 'community';   // needs real accounts: the app never sets this yet
@@ -407,7 +416,7 @@
     if (route.gapsFilled) out.push('gap');
     if (route.gapsMissing) out.push('gap-missing');
     if (route.reports) out.push('reported');
-    if (status(route, now, c) === 'unavailable') out.push('unavailable');
+    if (isUnavailable(route, now)) out.push('unavailable');
     if (route.origin === 'shared') out.push('shared');
     return [...new Set(out)];
   }
@@ -470,16 +479,19 @@
   const cleanText = (s, max) => String(s == null ? '' : s).normalize('NFKC').replace(/[\u0000-\u001F\u007F-\u009F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
   // what goes to the server for a share link: the route only, no times of day, no account
+  // demo routes can be shared to try it out: the link says it's a demo (status and name)
   const canShare = route => !!route && route.origin !== 'shared' && route.testData !== true;
+  const demoName = name => (DEMO_PREFIX + String(name || 'Sample route').replace(/^DEMO ROUTE\s*[–-]\s*/i, '')).slice(0, 60);
   function sharePayload(route, opts, now, cfg){
     if (route && route.testData === true) throw new Error('test routes are not shared');
+    if (route && route.origin === 'shared') throw new Error('copies of shared routes are not shared');
     const c = cfg || config();
     const o = Object.assign({ includeName: false, ownerName: '', hideEnds: true, expiryDays: c.share.defaultExpiryDays }, opts);
     const full = route.path || decode(route.poly);
     const path = o.hideEnds ? trimEnds(full, c.share.hideEndsM) : full.slice();
     const st = status(route, now, c);
     return {
-      name: cleanText(route.name, 60) || 'Shared route',
+      name: isDemo(route) ? cleanText(demoName(route.name), 60) : cleanText(route.name, 60) || 'Shared route',
       from: cleanText(o.fromLabel != null ? o.fromLabel : route.from && route.from.label, 80),
       to: cleanText(o.toLabel != null ? o.toLabel : route.to && route.to.label, 80),
       poly: encode(path),
@@ -487,11 +499,11 @@
       // travelSec is a RECORDED time only; an estimated time (no recorded trip) goes out as estSec
       travelSec: observedSec(route) != null ? Math.round(observedSec(route)) : null,
       estSec: route.check && route.check.estSec ? route.check.estSec : (estimatedSec(route) != null ? Math.round(estimatedSec(route)) : null),
-      status: st === 'shared' ? 'personal' : st,
+      status: st,
       check: route.check ? route.check.status : 'unchecked',
       warnings: warningsFor(route, null, now, c).filter(w => w !== 'shared' && w !== 'reported').slice(0, 8),
       vehicle: route.vehicle || 'car',
-      recordedMonth: route.recordedAt ? new Date(route.recordedAt).toISOString().slice(0, 7) : null,
+      recordedMonth: route.recordedAt && !isDemo(route) ? new Date(route.recordedAt).toISOString().slice(0, 7) : null,
       ownerName: o.includeName ? cleanText(o.ownerName, 40) : null,
       endsHidden: !!o.hideEnds && path.length !== full.length,
       expiryDays: c.share.expiryDays.includes(o.expiryDays) ? o.expiryDays : c.share.defaultExpiryDays,
@@ -512,20 +524,22 @@
   const mins = s => Math.max(1, Math.round(s / 60)) + ' min';
 
   function shareText(p, link){
-    const lines = ['Check out this route on Rider’s Stop!', '', 'Route: ' + p.name];
+    const demo = isDemoShare(p);
+    const lines = demo ? ['DEMO ROUTE – NOT PERSONALLY RECORDED', 'Sample data from Rider’s Stop, shared to show how route sharing works. Nobody recorded this trip.', '', 'Route: ' + p.name]
+      : ['Check out this route on Rider’s Stop!', '', 'Route: ' + p.name];
     if (p.from) lines.push('From: ' + p.from);
     if (p.to) lines.push('To: ' + p.to);
     lines.push('Distance: ' + km(p.distanceM));
     if (p.travelSec) lines.push('Recorded travel time: ' + mins(p.travelSec));
     else if (p.estSec) lines.push('Estimated travel time: ' + mins(p.estSec));
-    lines.push('Status: ' + (STATUS[p.status] || STATUS.personal).label + (p.check === 'matched' ? ' · matches the road map' : ' · not verified'));
+    lines.push('Status: ' + (demo ? STATUS.demo : STATUS[p.status] || STATUS.personal).label + (p.check === 'matched' ? ' · matches the road map' : ' · not verified'));
     if (p.ownerName) lines.push('Shared by: ' + p.ownerName);
     if (link) lines.push('', 'View this route: ' + link);
     return lines.join('\n');
   }
 
   return {
-    DEFAULTS, STATUS, WARNINGS, REPORT_REASONS, VEHICLE_CLASSES, config, vehicleClass,
+    DEFAULTS, STATUS, DEMO_PREFIX, isDemo, isDemoShare, isUnavailable, demoName, WARNINGS, REPORT_REASONS, VEHICLE_CLASSES, config, vehicleClass,
     dist, pathLength, simplify, smooth, nearest, encode, decode,
     createRecorder, addFix, pause, resume, interrupt, stop, summary, assemble, canSave,
     canShare, median, observedSec, estimatedSec, timeKind, timeText, status, matchTrip, roadCheck, warningsFor, compare, remainder,
