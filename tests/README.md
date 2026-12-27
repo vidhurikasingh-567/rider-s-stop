@@ -35,7 +35,7 @@ A test fails if it exits with an error, prints a `FAIL` line, or reports page er
 | test12.js | search result labels (takes a second argument: the maps.js to load) | yes |
 | test14.js | no-map fallback and the demo-login label (8 checks) | yes |
 | test15.js | driver ratings, fair fares, complaints, review page; demo data (56 checks) | yes |
-| test16.js | route recording, saved routes, another way, share links (85 checks; starts the local Worker) | yes |
+| test16.js | route recording, saved routes, another way, share links, web version (125 checks; starts the local Worker) | yes |
 | test17.js | **live**: road check and gap filling with the real Valhalla | no, `npm run test:live` |
 | test13.js | **live**: real Worker cache, Valhalla and Photon | no, `npm run test:live` |
 | test.js | legacy: from when the app was one script file | no |
@@ -72,7 +72,7 @@ The demo review page can be opened with `npm run serve` and then
 
 ## Route rules tests (`tests/routes/`)
 
-`npm run test:routes` runs `route-memory.test.js` (16 tests) against `www/js/route-memory.js`.
+`npm run test:routes` runs `route-memory.test.js` (19 tests) against `www/js/route-memory.js`.
 The GPS readings are **simulated**: made along a real road route saved from Valhalla
 (`fixtures/mg-road-cubbon-park.json`, MG Road to Cubbon Park, Bengaluru), with noise, bad
 readings, pauses and gaps added. Real GPS is tested on a phone (`DEVICE_TEST_CHECKLIST.md`).

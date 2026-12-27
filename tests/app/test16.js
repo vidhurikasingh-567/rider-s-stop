@@ -117,7 +117,7 @@ function load(page, hash){
       w.localStorage.setItem('ridersStopGuide', JSON.stringify({ plan: 1, vehicle: 1, compare: 1, drivers: 1, arriving: 1, pickup: 1, ride: 1, safety: 1, rate: 1 }));
       mockLib(w, log); mockFetch(w, log);
       w.confirm = () => (log.confirms = (log.confirms || 0) + 1, true);
-      w.prompt = (q, d) => log.promptAnswer !== undefined ? log.promptAnswer : d;
+      w.prompt = (q, d) => { log.prompts = (log.prompts || []).concat([[q, d]]); return log.promptAnswer !== undefined ? log.promptAnswer : d; };
       Object.defineProperty(w.navigator, 'geolocation', { value: {
         watchPosition: (ok, err, opts) => { watcher = { ok, err, opts }; log.watchOpts = opts; return 41; },
         clearWatch: id => { log.cleared = id; watcher = null; } } });
@@ -169,6 +169,7 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     const T0 = Date.now() - 3600e3;
     const fixes = drive(ROAD, { t0: T0, seed: 3 });
     const g = await recordDrive(t, fixes.slice(0, 60), { weakAt: 30 });
+    check('in a browser, recording says to keep the tab open and in front', /keep this tab open and in front/.test(txt($('rm-toast'))), txt($('rm-toast')));
     check('GPS asked for high accuracy, no cached positions', log.watchOpts && log.watchOpts.enableHighAccuracy === true && log.watchOpts.maximumAge === 0, log.watchOpts);
     check('the recorder bar shows: Recording, time and distance', !$('rm-recorder').hidden && txt($('rm-rec-state')) === 'Recording' && /km/.test(txt($('rm-rec-stats'))), txt($('rm-recorder')));
     const ov = () => (log.map.getSource('rs-overlay') && log.map.getSource('rs-overlay').data.features) || [];
@@ -318,7 +319,7 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     const wa = [...$('rm-share-result').querySelectorAll('a')].find(a => a.textContent === 'WhatsApp');
     const waText = decodeURIComponent(wa.href.split('text=')[1]);
     check('WhatsApp: the message has route, from, to, distance, time, status and the link', /^https:\/\/wa\.me\/\?text=/.test(wa.href) && /Route: MG Road shortcut/.test(waText) && /From: MG Road/.test(waText) && /To: Cubbon Park/.test(waText)
-      && /Distance: [\d.]+ km/.test(waText) && /Observed travel time: \d+ min/.test(waText) && /Status: Travelled repeatedly · matches the road map/.test(waText) && waText.includes(link), waText);
+      && /Distance: [\d.]+ km/.test(waText) && /Recorded travel time: \d+ min/.test(waText) && /Status: Travelled repeatedly · matches the road map/.test(waText) && waText.includes(link), waText);
     check('Telegram and SMS links carry the route link', [...$('rm-share-result').querySelectorAll('a')].some(a => a.textContent === 'Telegram' && a.href.includes(encodeURIComponent(link))) && [...$('rm-share-result').querySelectorAll('a')].some(a => a.textContent === 'SMS' && /^sms:\?body=/.test(a.href)));
     [...$('rm-share-result').querySelectorAll('button')].find(b => b.textContent === 'Share…').click(); await sleep(30);
     check('Share…: the system share sheet gets the same message (browser share here)', log.shared && log.shared.text === waText);
@@ -327,12 +328,15 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     check('choosing to include my name shows the name to use', !$('rm-share-owner-row').hidden && $('rm-share-owner').value === 'Asha');
     $('rm-share-create').disabled = false; $('rm-share-create').click(); await sleep(800);
     const link2 = $('rm-share-result').querySelector('.rm-link').value, id2 = link2.split('#')[1];
+    log.prompts = [];
+    run('routeMemory.copy()'); await sleep(50);
+    check('Copy, when the browser blocks the clipboard: shows the message to copy by hand', log.prompts.length === 1 && log.prompts[0][1].includes(link2), log.prompts);
 
     group = 'shared link page';
     const page = load('route.html', '#' + shareId);
     await sleep(900);
     const pc = txt(page.$('rp-card'));
-    check('the web page shows the route: name, from, to, distance, observed time, status', /MG Road shortcut/.test(pc) && /MG Road → Cubbon Park/.test(pc) && /km/.test(pc) && /observed time/.test(pc) && /Travelled repeatedly/.test(pc), pc);
+    check('the web page shows the route: name, from, to, distance, recorded time, status', /MG Road shortcut/.test(pc) && /MG Road → Cubbon Park/.test(pc) && /km/.test(pc) && /recorded time/.test(pc) && /Travelled repeatedly/.test(pc), pc);
     check('it says anyone with the link can see it, and to check the road', /Anyone with this link can see this route/.test(pc) && /Check the road yourself/.test(pc));
     check('no owner name when not chosen', !/shared by/i.test(pc));
     const line = page.log.map && page.log.map.getSource('r');
@@ -340,6 +344,10 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     check('the map draws the actual recorded path (not just the destination)', drawn.length > 10 && Math.max(...drawn.map(p => RS.nearest(ROAD, p).offM)) < 12, drawn.length);
     check('start and end hidden (~150 m each)', drawn.length && RS.dist(drawn[0], ROAD[0]) > 100 && RS.dist(drawn[drawn.length - 1], ROAD[ROAD.length - 1]) > 100);
     check('fallbacks: use it in Rider’s Stop on the web', /Use it in Rider’s Stop on the web/.test(pc) && page.d.querySelector('a[href*="#shared=' + shareId + '"]'));
+    check('the page offers "Blocked or can’t get through" as a report reason', [...page.$('rp-reason').options].some(o => o.value === 'blocked' && /Blocked or can’t get through/.test(o.textContent)));
+    check('on a desktop or iPhone browser: no app button, it points to the web planner', !/Open in the Rider’s Stop app/.test(pc) && /use the web planner/.test(pc));
+    check('the page has a desktop layout (map beside the details)', /@media \(min-width: 900px\)[\s\S]*grid-template-columns/.test(read('route.html')));
+    check('hosting: the share page is never indexed and sends no referrer', (() => { const h = JSON.parse(read('../firebase.json')).hosting.headers; return ['/route', '/route.html'].every(src => { const x = h.find(e => e.source === src); return x && x.headers.some(k => k.key === 'X-Robots-Tag' && /noindex/.test(k.value)) && x.headers.some(k => k.key === 'Referrer-Policy' && k.value === 'no-referrer'); }); })());
     page.$('rp-reason').value = 'closed'; page.$('rp-report-btn').click(); await sleep(400);
     check('report a problem (road closed) from the page', /Thanks/.test(txt(page.$('rp-report-out'))), txt(page.$('rp-report-out')));
     const page2 = load('route.html', '#' + id2); await sleep(900);
@@ -352,12 +360,53 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     await sleep(1600);
     const inc = txt(app2.$('rm-in-body'));
     check('the planner opens the shared route first as a preview', !app2.$('rm-incoming').hidden && /MG Road shortcut/.test(inc) && /Shared with you/.test(inc) && /1 people reported a problem/.test(inc), inc);
+    const sel = app2.d.querySelector('#rm-in-body select');
+    check('the planner’s preview has the same report reasons as the page', sel && [...sel.options].map(o => o.value).join() === ',' + RS.REPORT_REASONS.map(r => r[0]).join(), sel && [...sel.options].map(o => o.value));
+    sel.value = 'blocked'; [...app2.d.querySelectorAll('#rm-in-body .rm-report button')][0].click(); await sleep(400);
+    check('report from the planner: sent', /Thanks/.test(txt(app2.d.querySelector('#rm-in-body [role=status]'))), txt(app2.$('rm-in-body')));
     check('the shared path is drawn for the preview', app2.log.map.getSource('rs-overlay').data.features.some(f => f.properties.set === 'incoming'));
     [...app2.$('rm-in-body').querySelectorAll('button')].find(b => /Save to my routes/.test(b.textContent)).click(); await sleep(300);
     const mine2 = JSON.parse(app2.w.localStorage.getItem('ridersStopSavedRoutes'));
     check('saved as "Shared with you" (not as the recipient’s own recording)', mine2.length === 1 && mine2[0].origin === 'shared' && RS.status(mine2[0], Date.now()) === 'shared');
     app2.$('routes-group').querySelectorAll('button')[0].click(); await sleep(30);
     check('a shared-with-you route can’t be re-shared from here', ![...app2.d.querySelectorAll('.rm-item button')].some(b => b.textContent === 'Share'));
+    // the sender's recorded time stays the sender's: never "You took" for the recipient
+    check('the preview calls the time "recorded by the sender"', /recorded by the sender/.test(inc), inc);
+    check('the kept copy stores the time as the sender’s', mine2[0].trips.length === 1 && mine2[0].trips[0].by === 'sender' && !mine2[0].trips[0].estimated, mine2[0].trips);
+    const sharedItem = txt(app2.d.querySelector('.rm-item'));
+    check('the list says "Recorded travel time (by the sender)", not "You took"', /Recorded travel time \(by the sender\): \d+ min/.test(sharedItem) && !/You took/.test(sharedItem), sharedItem);
+    const END0 = { lat: ROAD[ROAD.length - 1].lat, lng: ROAD[ROAD.length - 1].lng };
+    const sharedCard = app2.run('routeMemory.savedCardHtml(routeMemory.candidatesFor(' + JSON.stringify(ROAD[0]) + ', ' + JSON.stringify(END0) + ', [])[0])');
+    check('its route card also says "by the sender", not "You took"', /Recorded travel time \(by the sender\)/.test(sharedCard) && !/You took/.test(sharedCard), sharedCard);
+    // an estimated time (a TEST DATA route here) is labelled as an estimate everywhere, never "You took"
+    const withEst = mine2.concat([{ id: 'est1', testData: true, origin: 'recorded', owner: 'test-data', name: 'TEST DATA est', from: { label: 'A', lat: ROAD[0].lat, lng: ROAD[0].lng }, to: { label: 'B', lat: END0.lat, lng: END0.lng },
+      poly: RS.encode(ROAD), distanceM: 2830, recordedAt: Date.now(), vehicle: 'three-wheeler', trips: [{ at: Date.now(), travelSec: 2700, estimated: true }], check: null, shares: [] }]);
+    app2.w.localStorage.setItem('ridersStopSavedRoutes', JSON.stringify(withEst));
+    app2.run('routeMemory.open()'); await sleep(50);
+    const estItem = txt([...app2.d.querySelectorAll('.rm-item')].find(e => /TEST DATA est/.test(e.textContent)));
+    check('estimated time in the list: "est. 45 min" and "Estimated travel time: 45 min (test route)"', /est\. 45 min/.test(estItem) && /Estimated travel time: 45 min \(test route\)/.test(estItem) && !/You took/.test(estItem), estItem);
+    const estCard = app2.run('routeMemory.savedCardHtml(routeMemory.candidatesFor(' + JSON.stringify(ROAD[0]) + ', ' + JSON.stringify(END0) + ', []).find(c => /TEST DATA est/.test(c.name)))');
+    check('estimated time on the route card: "Estimated travel time: 45 min (test route)"', /Estimated travel time: 45 min \(test route\)/.test(estCard) && !/You took/.test(estCard), estCard);
+    const estSec = app2.run('routeMemory.candidatesFor(' + JSON.stringify(ROAD[0]) + ', ' + JSON.stringify(END0) + ', []).find(c => /TEST DATA est/.test(c.name)).sec');
+    check('the card’s headline time is the same estimate (45 min), not a guess from the distance', estSec === 2700, estSec);
+    // a TEST DATA route is labelled as test data, never as a recording, and is never shared
+    check('test route in the list: "Test route (not recorded)" and "Added <date>", not "Personally recorded" or "recorded"', /Test route \(not recorded\)/.test(estItem) && /Added \d{1,2} [A-Z][a-z]{2} \d{4}/.test(estItem) && !/Personally recorded/.test(estItem) && !/recorded \d/.test(estItem), estItem);
+    check('test route card: "Test route (not recorded)" chip, not "Personally recorded"', /Test route \(not recorded\)/.test(estCard) && !/Personally recorded/.test(estCard), estCard);
+    const estBtns = [...([...app2.d.querySelectorAll('.rm-item')].find(e => /TEST DATA est/.test(e.textContent)) || app2.d).querySelectorAll('button')].map(b => b.textContent);
+    check('a test route has no Share button (still Show on map, Use for a trip, Delete)', !estBtns.includes('Share') && estBtns.includes('Show on map') && estBtns.includes('Use for a trip') && estBtns.includes('Delete'), estBtns);
+    app2.run("routeMemory.openShare('est1')"); await sleep(20);
+    check('sharing a test route is refused with a reason', /Test routes can’t be shared/.test(txt(app2.$('rm-toast'))) && app2.$('rm-share').hidden, txt(app2.$('rm-toast')));
+    // genuine routes never show the test labels: the GPS recording made earlier, and the shared copy
+    const ownList = JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes')).filter(r => r.origin === 'recorded');
+    check('the GPS-recorded route stays "Personally recorded" or "Travelled repeatedly", with its recording date', ownList.length >= 1 && ownList.every(r => !r.testData && ['personal', 'repeated'].includes(RS.status(r, Date.now())) && r.recordedAt > Date.now() - 3600e3), ownList.map(r => [r.name, RS.status(r, Date.now()), !!r.testData]));
+    run('routeMemory.open()'); await sleep(50);
+    const ownItem = txt([...d.querySelectorAll('.rm-item')].find(e => /MG Road shortcut/.test(e.textContent)));
+    check('the recorded route in the list: "recorded <date>", no "Test route" or "Added"', /recorded \d{1,2} [A-Z][a-z]{2} \d{4}/.test(ownItem) && /(Personally recorded|Travelled repeatedly)/.test(ownItem) && !/Test route/.test(ownItem) && !/Added \d/.test(ownItem), ownItem);
+    run('routeMemory.closeTop()'); await sleep(20);
+    const sharedNow = txt([...app2.d.querySelectorAll('.rm-item')].find(e => /MG Road shortcut/.test(e.textContent)));
+    check('the shared copy keeps "Shared with you" and "shared with you", no test labels', /Shared with you/.test(sharedNow) && /shared with you/.test(sharedNow) && !/Test route/.test(sharedNow) && !/Added \d/.test(sharedNow), sharedNow);
+    app2.w.localStorage.setItem('ridersStopSavedRoutes', JSON.stringify(mine2));   // back to the shared copy only
+    app2.run('routeMemory.open()'); await sleep(50);
 
     group = 'manage links';
     $('rm-share') && run("routeMemory.closeTop()");
@@ -366,7 +415,7 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     check('both links listed with Views and Remove link', views.length === 2 && d.querySelectorAll('.rm-link-row button.danger').length === 2);
     views[views.length - 1].click(); await sleep(500);   // the first link (list is newest first)
     const rows = txt(d.querySelector('.rm-links'));
-    check('owner sees views and the problem report', /\d+ views?/.test(rows) && /1 problem report/.test(rows), rows);
+    check('owner sees views and the problem report, with its reason', /\d+ views?/.test(rows) && /1 problem report \(Road closed\)/.test(rows), rows);
     const removeBtns = [...d.querySelectorAll('.rm-link-row button.danger')];
     removeBtns[removeBtns.length - 1].click(); await sleep(500);
     list = JSON.parse(w.localStorage.getItem('ridersStopSavedRoutes'));
@@ -378,8 +427,44 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     check('the Worker no longer returns the route (410)', direct.status === 410);
     const app3 = load('index.html', '#shared=' + shareId); await sleep(1600);
     check('in the app too: "removed the link"', /removed the link/.test(txt(app3.$('rm-in-body'))));
+    run('routeMemory.closeTop && routeMemory.closeTop()'); await sleep(50);
+    w.location.hash = '#shared=' + id2; await sleep(900);
+    check('a link pasted into an already-open planner opens the preview (hash change)', !$('rm-incoming').hidden && /MG Road shortcut/.test(txt($('rm-in-body'))), txt($('rm-in-body')));
+    run('routeMemory.closeIncoming()'); await sleep(50);
     const other = await fetch(WORKER + '/v1/routes/' + id2);
     check('the other link still works', other.status === 200);
+    await app2.run('routeMemory.syncShared(true)'); await sleep(200);
+    const kept = JSON.parse(app2.w.localStorage.getItem('ridersStopSavedRoutes'));
+    check('revoked link: the recipient’s saved copy is kept, marked revoked (not deleted)', kept.length === 1 && kept[0].linkState === 'revoked' && kept[0].poly, kept.map(r => r.linkState));
+    check('…and they are told the link was removed and the copy kept', /removed the link\. Your copy is kept, marked Revoked \/ Unavailable/.test(txt(app2.$('rm-toast'))), txt(app2.$('rm-toast')));
+    app2.run('routeMemory.open()'); await sleep(50);
+    const item2 = txt(app2.d.querySelector('.rm-item'));
+    check('the list shows "Revoked / Unavailable" and explains it', /Revoked \/ Unavailable/.test(item2) && /removed the link\. Your copy is kept so you can look at it, but it isn’t offered for trips or rides/.test(item2), item2);
+    const btns2 = [...app2.d.querySelectorAll('.rm-item .rm-actions button')].map(b => b.textContent);
+    check('a revoked copy can be viewed and deleted, but not used for a trip, marked passable or reported', btns2.includes('Show on map') && btns2.includes('Delete') && !btns2.includes('Use for a trip') && !btns2.some(b => /passable|available/i.test(b)) && !app2.d.querySelector('.rm-item .rm-report'), btns2);
+    app2.run("routeMemory.use(JSON.parse(localStorage.getItem('ridersStopSavedRoutes'))[0].id)"); await sleep(50);
+    check('Use for a trip is refused for a revoked copy, with the reason', /removed the link, so it can’t be used for a trip/.test(txt(app2.$('rm-toast'))));
+    const ROADEND = { lat: ROAD[ROAD.length - 1].lat, lng: ROAD[ROAD.length - 1].lng };
+    check('a revoked copy is never offered next to the map’s routes', app2.run('routeMemory.candidatesFor(' + JSON.stringify(ROAD[0]) + ', ' + JSON.stringify(ROADEND) + ', [])').length === 0);
+    app2.run('routeMemory.close()'); await sleep(300);
+    // an expired link: marked "Link expired", copy still usable
+    const ex = JSON.parse(app2.w.localStorage.getItem('ridersStopSavedRoutes'));
+    ex.push(Object.assign({}, ex[0], { id: 'exp1', name: 'Expired share', linkState: undefined, sharedFrom: 'E'.repeat(22) }));
+    app2.w.localStorage.setItem('ridersStopSavedRoutes', JSON.stringify(ex));
+    app2.w.__realFetch = app2.w.__realFetch || app2.w.fetch;
+    app2.w.fetch = (u, o) => String(u).includes('/v1/routes/' + 'E'.repeat(22) + '/status') ? Promise.resolve({ ok: false, status: 410, json: async () => ({ error: 'link_expired' }) }) : app2.w.__realFetch(u, o);
+    await app2.run('routeMemory.syncShared(true)'); await sleep(200);
+    app2.w.fetch = app2.w.__realFetch;
+    const exp = JSON.parse(app2.w.localStorage.getItem('ridersStopSavedRoutes')).find(r => r.id === 'exp1');
+    check('expired link: the copy is kept and marked "Link expired"', exp && exp.linkState === 'expired');
+    app2.run('routeMemory.open()'); await sleep(50);
+    const expItem = txt([...app2.d.querySelectorAll('.rm-item')].find(e => /Expired share/.test(e.textContent)));
+    check('the list shows "Link expired", and the copy can still be used for a trip', /Link expired/.test(expItem) && /Use for a trip/.test(expItem), expItem);
+    // the recipient deletes copies themselves
+    [...app2.d.querySelectorAll('.rm-item')].forEach(() => {});
+    [...app2.d.querySelectorAll('.rm-item .rm-actions button.danger')][0].click(); await sleep(100);
+    check('the recipient can delete a copy by hand', JSON.parse(app2.w.localStorage.getItem('ridersStopSavedRoutes')).length === 1);
+    app2.run('routeMemory.close()'); await sleep(300);
 
     group = 'delete';
     d.querySelector('.rm-item .danger') && [...d.querySelectorAll('.rm-item .rm-actions button.danger')][0].click(); await sleep(600);
@@ -391,6 +476,29 @@ async function recordDrive(t, fixes, { gapFrom, gapTo, pauseAt, resumeAt, weakAt
     const after3 = [...d.querySelectorAll('.route-card')];
     check('without saved routes: only the map’s routes, smart pick as before', after3.length === 2 && !d.querySelector('.ai-chip.saved') && !!d.querySelector('.rec-badge'), after3.length);
     check('Android Back helper closes route sheets', (() => { run('routeMemory.open()'); const a = run('routeMemory.sheetOpen()'); run('routeMemory.closeTop()'); return a && !run('routeMemory.sheetOpen()'); })());
+
+    group = 'browser fixes (found in real Chrome)';
+    run('routeMemory.open()'); await sleep(30);
+    check('in a browser, opening a route sheet adds one history entry', w.history.state && w.history.state.rmSheet === true, w.history.state);
+    w.history.back(); await sleep(300);
+    check('browser Back closes the sheet and stays in the planner', $('rm-saved').hidden && w.location.pathname === '/' && !!w.liveMaps);
+    run('routeMemory.open()'); await sleep(30); run('routeMemory.close()'); await sleep(300);
+    check('closing a sheet with its button removes the entry it added', !(w.history.state && w.history.state.rmSheet));
+    run('routeMemory.open()'); await sleep(30);
+    run("routeMemory.openShared('" + 'Q'.repeat(22) + "')"); await sleep(400);   // one sheet straight to another
+    check('going from one sheet straight to another keeps the new one open', !$('rm-incoming').hidden && $('rm-saved').hidden && w.history.state && w.history.state.rmSheet === true);
+    run('routeMemory.closeIncoming()'); await sleep(300);
+    check('the route notice never blocks taps (and sits above the bottom button)', /\.rm-toast\{[^}]*bottom:calc\(var\(--sa-bottom\) \+ 96px\)[^}]*pointer-events:none/.test(read('css/app.css').replace(/\s+/g, ' ').replace(/\{ /g, '{')));
+    check('the share page has its own safe-area padding (mobile.css isn’t loaded there)', /\.rp-wrap\{[^}]*env\(safe-area-inset-top, 0px\)/.test(read('route.html')) && !/var\(--sa-top\)/.test(read('route.html')));
+    // a demo saved place picked once comes back under Recent: its address must not gain ", Saved place"
+    w.localStorage.setItem('ridersStopRecentPlaces', JSON.stringify([{ main: 'Koramangala 5th Block', sub: 'Saved place', lat: 12.9352, lng: 77.6146, state: 'Karnataka', provider: 'saved' }]));
+    $('from').value = ''; $('from').focus(); $('from').value = 'Kora'; $('from').dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(50);
+    const rec = [...d.querySelectorAll('#from-suggest button.loc-item')].find(b => /Koramangala 5th Block/.test(b.textContent));
+    if (rec) rec.click(); await sleep(50);
+    check('picking a saved place from Recent fills just its name', rec && $('from').value === 'Koramangala 5th Block', $('from').value);
+    // the "Share links" section stays open when the list redraws (e.g. after Views)
+    run("routeMemory._links('x', true)");
+    check('open "Share links" sections are remembered across redraws', /routeMemory\._links/.test(read('js/route-ui.js')) && /linksOpen\.has\(r\.id\) \? ' open'/.test(read('js/route-ui.js')));
 
     group = 'page errors';
     [['app', t], ['shared page', page], ['second app', app2]].forEach(([n, x]) => check(n + ': no page errors', !x.errors.length, x.errors.slice(0, 3)));

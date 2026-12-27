@@ -141,15 +141,27 @@ async function main(){
     check('same network again the same day → not counted twice', r2.status === 200 && r2.body.counted === false, r2.body);
     const r3 = await call('POST', '/v1/routes/' + id + '/report', { body: { reason: 'one-way' } });
     check('another network → counted', r3.body && r3.body.counted === true);
+    const rbl = await call('POST', '/v1/routes/' + id + '/report', { body: { reason: 'blocked' } });
+    check('report "blocked or can’t get through" → counted', rbl.status === 200 && rbl.body.counted === true, rbl.body);
     const rb = await call('POST', '/v1/routes/' + id + '/report', { body: { reason: 'spam' } });
     check('unknown reason → 400', rb.status === 400);
     const pv = await call('GET', '/v1/routes/' + id);
-    check('the public view shows the report count only', pv.body.reports.total === 2 && !pv.body.reports.byReason, pv.body.reports);
+    check('the public view shows the report count only', pv.body.reports.total === 3 && !pv.body.reports.byReason, pv.body.reports);
 
     group = 'owner';
     const ov = await call('GET', '/v1/routes/' + id, { key });
     check('the owner key shows views and reports by reason', ov.status === 200 && ov.body.owner === true && ov.body.views >= 3
-      && ov.body.reports.byReason.closed === 1 && ov.body.reports.byReason['one-way'] === 1, ov.body);
+      && ov.body.reports.byReason.closed === 1 && ov.body.reports.byReason['one-way'] === 1 && ov.body.reports.byReason.blocked === 1, ov.body);
+    const st1 = await call('GET', '/v1/routes/' + id + '/status');
+    check('status of a live link → active, with no route data', st1.status === 200 && st1.body.active === true && !st1.text.includes('poly') && !st1.text.includes('MG Road'), st1.body);
+    const ov2 = await call('GET', '/v1/routes/' + id, { key });
+    check('a status check isn’t counted as a view', ov2.body.views === ov.body.views, [ov.body.views, ov2.body.views]);
+    const stMissing = await call('GET', '/v1/routes/' + 'Z'.repeat(22) + '/status');
+    check('status of an unknown link → 404', stMissing.status === 404);
+    const stPost = await call('POST', '/v1/routes/' + id + '/status', { body: {} });
+    check('status only answers GET → 405', stPost.status === 405);
+    const stBare = await call('GET', '/v1/routes/status');
+    check('/v1/routes/status is not a link id → 404', stBare.status === 404);
     const wrongKey = await call('GET', '/v1/routes/' + id, { key: 'B'.repeat(43) });
     check('a wrong key → 403', wrongKey.status === 403);
     const delWrong = await call('DELETE', '/v1/routes/' + id, { key: 'B'.repeat(43) });
@@ -170,6 +182,8 @@ async function main(){
     check('the route is gone for the owner too', goneOwner.status === 410);
     const repGone = await call('POST', '/v1/routes/' + id + '/report', { body: { reason: 'closed' } });
     check('reporting a revoked link → 410', repGone.status === 410);
+    const stGone = await call('GET', '/v1/routes/' + id + '/status');
+    check('status of a revoked link → 410 link_revoked', stGone.status === 410 && stGone.body.error === 'link_revoked', stGone.body);
     const other = await call('GET', '/v1/routes/' + c2.body.id);
     check('the other link still works', other.status === 200);
 

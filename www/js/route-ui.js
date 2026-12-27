@@ -77,7 +77,10 @@
         return false;
       }catch(e){ return false; }
     }
-    return navigator.geolocation ? 'precise' : false;
+    if (!navigator.geolocation) return false;
+    // browser: a site already blocked from location says so now, instead of failing later
+    try{ if (navigator.permissions && (await navigator.permissions.query({ name: 'geolocation' })).state === 'denied') return false; }catch(e){}
+    return 'precise';
   }
   function startGps(onFix, onErr){
     const opts = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
@@ -110,7 +113,9 @@
     closeSavedRoutes();
     if (typeof closeAccount === 'function') closeAccount();
     const level = await askPermission();
-    if (!level){ toast('Location permission is off. Allow it in Settings › Apps › Rider’s Stop › Permissions to record a route.'); return; }
+    if (level && !isNative) toast('Recording in the browser: keep this tab open and in front. A phone with GPS gives the best route.');
+    if (!level){ toast(isNative ? 'Location permission is off. Allow it in Settings › Apps › Rider’s Stop › Permissions to record a route.'
+      : 'Location is blocked for this site. Allow it from the lock or site-settings icon next to the address, then try again.'); return; }
     rec = RS.createRecorder(CFG, now());
     rec.level = level;
     lastGpsNote = level === 'approximate' ? 'Approximate location: turn on precise location for an accurate route.' : 'Waiting for GPS…';
@@ -203,7 +208,7 @@
     const match = a.complete ? findSimilar(a) : null;
     $('rm-preview-stats').innerHTML = `
       <div class="rm-stat"><b>${RS.km(a.distanceM)}</b><span>distance</span></div>
-      <div class="rm-stat"><b>${RS.mins(s.travelSec)}</b><span>travel time</span></div>
+      <div class="rm-stat"><b>${RS.mins(s.travelSec)}</b><span>recorded time</span></div>
       <div class="rm-stat"><b>${Math.round(a.gpsM / Math.max(1, a.distanceM) * 100)}%</b><span>from GPS</span></div>`;
     $('rm-preview-notes').innerHTML = `<p>${esc(gapLine)}</p>`
       + (s.pausedSec ? `<p>Paused for ${RS.mins(s.pausedSec)}; that time isn’t counted.</p>` : '')
@@ -262,7 +267,7 @@
       const list = load(); list.unshift(route);
       if (!save(list)) return;
       id = route.id;
-      toast('Saved to My saved routes. It stays private on this phone.');
+      toast('Saved to My saved routes. It stays private on this device.');
     }
     draft = null;
     maps() && maps().clearOverlay('preview');
@@ -272,7 +277,11 @@
   }
 
   // check a saved route against the road map (Valhalla map matching): real, free, may fail offline
+  // a copy saved from someone's link: 'revoked' (the sender removed the link), 'expired', or active
+  const linkState = r => r.origin !== 'shared' ? null : r.linkState || (r.linkEnded ? 'expired' : null);
+  const isRevoked = r => linkState(r) === 'revoked';
   const checking = new Set();
+  const linksOpen = new Set();   // "Share links" sections the user opened stay open when the list redraws
   async function checkRoute(id){
     const r = byId(id), m = maps();
     if (!r || !m || checking.has(id)) return;
@@ -294,10 +303,11 @@
   function candidatesFor(o, d, mapRoutes){
     const veh = vehicleNow();
     return load().map(r => {
+      if (isRevoked(r)) return null;   // a revoked shared route is never offered as a route
       const fit = RS.matchTrip(r, o, d, CFG);
       if (!fit) return null;
       const cmp = RS.compare(r, mapRoutes, { vehicle: veh }, now(), CFG);
-      const sec = cmp.estSec || cmp.observedSec || Math.round(r.distanceM / 6);
+      const sec = cmp.estSec || cmp.observedSec || cmp.estimatedSec || Math.round(r.distanceM / 6);
       return {
         id: 'saved-' + r.id, name: r.name, meters: r.distanceM, sec, path: pathOf(r),
         saved: Object.assign({ routeId: r.id, status: RS.status(r, now(), CFG), check: r.check ? r.check.status : null, fit }, cmp),
@@ -312,7 +322,7 @@
     const r = byId(s.routeId);
     const parts = [];
     if (s.estSec) parts.push('Map estimate ' + RS.mins(s.estSec));
-    if (s.observedSec) parts.push('You took ' + RS.mins(s.observedSec) + (s.trips > 1 ? ' (typical of ' + s.trips + ' trips)' : ''));
+    if (s.timeText) parts.push(s.timeText);   // "You took …", "Recorded travel time (by the sender): …" or "Estimated travel time: …"
     if (s.savingSec != null && s.vs) parts.push(Math.abs(s.savingSec) < 60 ? 'About the same time as ' + s.vs
       : RS.mins(Math.abs(s.savingSec)) + (s.savingSec > 0 ? ' faster than ' : ' slower than ') + s.vs);
     const ends = (s.fit.startOff > 50 || s.fit.endOff > 50) ? `<p class="rm-small">Starts ${s.fit.startOff} m and ends ${s.fit.endOff} m from your chosen places.</p>` : '';
@@ -329,6 +339,7 @@
     if (typeof closeAccount === 'function') closeAccount();
     renderSavedRoutes();
     openSheet('rm-saved');
+    syncSharedCopies();
   }
   function closeSavedRoutes(){ closeSheet('rm-saved'); maps() && maps().clearOverlay('saved'); }
   function renderSavedRoutes(){
@@ -341,22 +352,25 @@
     }
     el.innerHTML = list.map(r => {
       const live = (r.shares || []).filter(s => !s.revoked && Date.parse(s.expiresAt) > now());
-      const obs = RS.observedSec(r);
+      const kind = RS.timeKind(r), sec = kind === 'estimated' ? RS.estimatedSec(r) : RS.observedSec(r);
       return `<div class="rm-item" data-id="${r.id}">
-        <div class="rm-item-top"><strong>${esc(r.name)}</strong><span class="mono">${RS.km(r.distanceM)}${obs ? ' · ' + RS.mins(obs) : ''}</span></div>
-        <div class="rm-small">${esc(r.from.label)} → ${esc(r.to.label)} · ${r.origin === 'shared' ? 'shared with you' : 'recorded ' + fmtDate(r.recordedAt)} · ${esc(RS.VEHICLE_CLASSES[r.vehicle || 'car'].label)}${(r.trips || []).length > 1 ? ' · ' + r.trips.length + ' trips' : ''}</div>
-        <div class="badge-row">${statusChip(r)}${checking.has(r.id) ? '<span class="rm-chip">Checking on the map…</span>' : checkChip(r)}${live.length ? `<span class="rm-chip share">${live.length} share link${live.length > 1 ? 's' : ''} on</span>` : ''}</div>
+        <div class="rm-item-top"><strong>${esc(r.name)}</strong><span class="mono">${RS.km(r.distanceM)}${sec ? ' · ' + (kind === 'estimated' ? 'est. ' : '') + RS.mins(sec) : ''}</span></div>
+        ${kind === 'estimated' || kind === 'sender' ? `<div class="rm-small">${esc(RS.timeText(r))}</div>` : ''}
+        <div class="rm-small">${esc(r.from.label)} → ${esc(r.to.label)} · ${r.origin === 'shared' ? 'shared with you' : r.testData === true ? 'Added ' + fmtDate(r.recordedAt) : 'recorded ' + fmtDate(r.recordedAt)} · ${esc(RS.VEHICLE_CLASSES[r.vehicle || 'car'].label)}${(r.trips || []).length > 1 ? ' · ' + r.trips.length + ' trips' : ''}</div>
+        <div class="badge-row">${linkState(r) === 'revoked' ? '<span class="rm-chip bad">Revoked / Unavailable</span>' : linkState(r) === 'expired' ? '<span class="rm-chip warn">Link expired</span>' : ''}${statusChip(r)}${checking.has(r.id) ? '<span class="rm-chip">Checking on the map…</span>' : checkChip(r)}${live.length ? `<span class="rm-chip share">${live.length} share link${live.length > 1 ? 's' : ''} on</span>` : ''}</div>
         ${warnList(RS.warningsFor(r, null, now(), CFG).filter(w => w !== 'unchecked'))}
+        ${linkState(r) === 'revoked' ? '<p class="rm-warn-box">The person who shared this route removed the link. Your copy is kept so you can look at it, but it isn’t offered for trips or rides. Delete it when you no longer need it.</p>' : linkState(r) === 'expired' ? '<p class="rm-small">The share link has expired. Your saved copy still works on this device.</p>' : ''}
         <div class="rm-actions">
           <button type="button" onclick="routeMemory.show('${r.id}')">Show on map</button>
-          <button type="button" onclick="routeMemory.use('${r.id}')">Use for a trip</button>
-          ${r.origin === 'shared' ? '' : `<button type="button" onclick="routeMemory.openShare('${r.id}')">Share</button>`}
+          ${isRevoked(r) ? '' : `<button type="button" onclick="routeMemory.use('${r.id}')">Use for a trip</button>`}
+          ${RS.canShare(r) ? `<button type="button" onclick="routeMemory.openShare('${r.id}')">Share</button>` : ''}
           <button type="button" onclick="routeMemory.rename('${r.id}')">Rename</button>
-          <button type="button" onclick="routeMemory.toggleUnavailable('${r.id}')">${RS.status(r, now(), CFG) === 'unavailable' ? 'Mark available' : 'Not passable now'}</button>
+          ${isRevoked(r) ? '' : `<button type="button" onclick="routeMemory.toggleUnavailable('${r.id}')">${RS.status(r, now(), CFG) === 'unavailable' ? 'Mark available' : 'Not passable now'}</button>`}
           ${!r.check || now() - r.check.at > 864e5 ? `<button type="button" onclick="routeMemory.check('${r.id}')">Check on the map</button>` : ''}
           <button type="button" class="danger" onclick="routeMemory.remove('${r.id}')">Delete</button>
         </div>
         ${live.length || (r.shares || []).length ? sharesHtml(r) : ''}
+        ${r.origin === 'shared' && r.sharedFrom && !linkState(r) ? reportHtml(r.id, r.sharedFrom) : ''}
       </div>`;
     }).join('');
   }
@@ -372,6 +386,7 @@
   function use(id){
     const r = byId(id), m = maps();
     if (!r) return;
+    if (isRevoked(r)){ toast('The person who shared this route removed the link, so it can’t be used for a trip. You can still view it or delete it.'); return; }
     if (!m){ toast('The live map isn’t running, so saved routes can’t be used for a trip here.'); return; }
     if (typeof currentStep !== 'undefined' && typeof WIZARD_STEPS !== 'undefined' && WIZARD_STEPS[currentStep] !== 'plan'){
       toast('Finish or leave the current ride first, then use the route from the trip planner.'); return;
@@ -394,7 +409,7 @@
     const r = byId(id);
     if (!r) return;
     const live = (r.shares || []).filter(s => !s.revoked && Date.parse(s.expiresAt) > now());
-    if (!window.confirm('Delete “' + r.name + '” from this phone?' + (live.length ? ' Its share links will be removed too.' : ''))) return;
+    if (!window.confirm('Delete “' + r.name + '” from this device?' + (live.length ? ' Its share links will be removed too.' : ''))) return;
     live.forEach(s => revokeLink(id, s.id, true));
     save(load().filter(x => x.id !== id));
     renderSavedRoutes();
@@ -419,6 +434,7 @@
   function openShare(id){
     const r = byId(id);
     if (!r) return;
+    if (!RS.canShare(r)){ toast(r.testData === true ? 'Test routes can’t be shared.' : 'This route can’t be shared from here.'); return; }
     shareFor = id;
     $('rm-share-title').textContent = r.name;
     $('rm-share-from').value = r.from.label;
@@ -493,18 +509,32 @@
   async function copy(){
     const s = sendButtons.last;
     if (!s) return;
-    try{ await navigator.clipboard.writeText(s.text); toast('Copied. Paste it into any chat.'); }
-    catch(e){ toast('Couldn’t copy here: select the link and copy it.'); }
+    if (await copyText(s.text)){ toast('Copied. Paste it into any chat.'); return; }
+    // the browser blocked copying: show the text so it can be copied by hand
+    if (typeof window.prompt === 'function') window.prompt('Copy this message:', s.text);
+    else toast('Couldn’t copy here: select the link and copy it.');
+  }
+  async function copyText(text){
+    try{ if (navigator.clipboard && navigator.clipboard.writeText){ await navigator.clipboard.writeText(text); return true; } }catch(e){}
+    try{
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand && document.execCommand('copy');
+      ta.remove();
+      return !!ok;
+    }catch(e){ return false; }
   }
   function sharesHtml(r){
     const rows = (r.shares || []).slice().reverse().map(s => {
       const expired = Date.parse(s.expiresAt) <= now();
       const state = s.revoked ? 'Removed' : expired ? 'Expired' : 'On until ' + fmtDate(Date.parse(s.expiresAt));
-      const info = s.info ? ` · ${s.info.views} view${s.info.views === 1 ? '' : 's'}${s.info.reports ? ` · <b>${s.info.reports} problem report${s.info.reports > 1 ? 's' : ''}</b>` : ''}` : '';
+      const why = s.info && s.info.byReason ? RS.REPORT_REASONS.filter(([k]) => s.info.byReason[k]).map(([k, l]) => l + (s.info.byReason[k] > 1 ? ' ×' + s.info.byReason[k] : '')).join(', ') : '';
+      const info = s.info ? ` · ${s.info.views} view${s.info.views === 1 ? '' : 's'}${s.info.reports ? ` · <b>${s.info.reports} problem report${s.info.reports > 1 ? 's' : ''}</b>${why ? ' (' + esc(why) + ')' : ''}` : ''}` : '';
       return `<div class="rm-link-row"><span>${esc(state)}${s.includeName ? ' · with your name' : ''}${info}</span>
         ${!s.revoked && !expired ? `<button type="button" onclick="routeMemory.linkInfo('${r.id}','${s.id}')">Views</button><button type="button" class="danger" onclick="routeMemory.revoke('${r.id}','${s.id}')">Remove link</button>` : ''}</div>`;
     }).join('');
-    return `<details class="rm-links"><summary>Share links</summary>${rows}<p class="rm-small">Anyone who has a link can see that route. Removing a link deletes the route from the server.</p></details>`;
+    return `<details class="rm-links"${linksOpen.has(r.id) ? ' open' : ''} ontoggle="routeMemory._links('${r.id}', this.open)"><summary>Share links</summary>${rows}<p class="rm-small">Anyone who has a link can see that route. Removing a link deletes the route from the server.</p></details>`;
   }
   async function revokeLink(routeId, shareId, quiet){
     const r = byId(routeId), s = r && (r.shares || []).find(x => x.id === shareId);
@@ -560,14 +590,15 @@
       $('rm-in-body').innerHTML = `<h3>${esc(rt.name)}</h3>
         <p class="rm-small">${esc(rt.from || 'Start')} → ${esc(rt.to || 'End')}${rt.ownerName ? ' · shared by ' + esc(rt.ownerName) : ''}</p>
         <div class="rm-stats-row"><div class="rm-stat"><b>${RS.km(rt.distanceM)}</b><span>distance</span></div>
-        ${rt.travelSec ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>observed</span></div>` : ''}
-        ${rt.estSec ? `<div class="rm-stat"><b>${RS.mins(rt.estSec)}</b><span>map estimate</span></div>` : ''}</div>
+        ${rt.travelSec ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>recorded by the sender</span></div>` : ''}
+        ${rt.estSec ? `<div class="rm-stat"><b>${RS.mins(rt.estSec)}</b><span>estimated</span></div>` : ''}</div>
         <div class="badge-row"><span class="rm-chip st-shared">Shared with you</span>${rt.senderCheck === 'matched' ? '<span class="rm-chip good">Matched the road map (sender’s check)</span>' : '<span class="rm-chip warn">Not verified</span>'}</div>
         ${warn.length ? `<ul class="rm-warn">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
         ${rt.endsHidden ? '<p class="rm-small">The first and last stretch are hidden for the sender’s privacy.</p>' : ''}
         <p class="rm-small">Check the road yourself before you rely on it. Shorter isn’t always safer.</p>
         <div class="rm-actions"><button type="button" class="primary" onclick="routeMemory.keepIncoming()">Save to my routes</button>
-        <button type="button" onclick="routeMemory.closeIncoming()">Close</button></div>`;
+        <button type="button" onclick="routeMemory.closeIncoming()">Close</button></div>
+        ${reportHtml('in', id)}`;
     }catch(e){
       $('rm-in-body').innerHTML = '<p class="rm-warn-box">Couldn’t reach the Rider’s Stop server. Check your connection and try again.</p>';
     }
@@ -581,13 +612,64 @@
       name: rt.name, from: { label: rt.from || 'Start', lat: path[0].lat, lng: path[0].lng },
       to: { label: rt.to || 'End', lat: path[path.length - 1].lat, lng: path[path.length - 1].lng },
       poly: rt.poly, distanceM: rt.distanceM, recordedAt: now(), vehicle: rt.vehicle || 'car',
-      trips: rt.travelSec ? [{ at: now(), travelSec: rt.travelSec }] : [], check: null, reports: (incoming.data.reports || {}).total || 0, shares: [],
+      // the sender's recorded time stays the sender's (never "You took"); with only an estimate, it stays an estimate
+      trips: rt.travelSec ? [{ at: now(), travelSec: rt.travelSec, by: 'sender' }] : rt.estSec ? [{ at: now(), travelSec: rt.estSec, estimated: true }] : [], check: null, reports: (incoming.data.reports || {}).total || 0, shares: [],
     };
     const list = load(); list.unshift(route); save(list);
     closeIncoming();
     toast('Saved. It’s marked “Shared with you” and will be checked on the map.');
     checkRoute(route.id);
   }
+  // report a problem with a shared route (the same reasons as the web page)
+  function reportHtml(key, shareId){
+    return `<details class="rm-report"><summary class="rm-small">Report a problem with this route</summary>
+      <div class="rm-actions"><select id="rm-rep-${key}" aria-label="What’s wrong"><option value="">What’s wrong?</option>${RS.REPORT_REASONS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
+      <button type="button" onclick="routeMemory.report('${shareId}','${key}')">Send</button></div><p class="rm-small" id="rm-rep-out-${key}" role="status"></p></details>`;
+  }
+  async function sendReport(shareId, key){
+    const sel = $('rm-rep-' + key), out = $('rm-rep-out-' + key);
+    if (!sel || !out) return;
+    if (!sel.value){ out.textContent = 'Choose what’s wrong first.'; return; }
+    if (!SHARE_API){ out.textContent = 'This build isn’t connected to the Rider’s Stop server.'; return; }
+    try{
+      const res = await fetch(SHARE_API + '/v1/routes/' + shareId + '/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: sel.value }) });
+      out.textContent = res.ok ? 'Thanks. The person who shared it will see that a problem was reported.'
+        : res.status === 410 ? 'This link has been removed or has expired.' : res.status === 429 ? 'Too many reports from this network today.' : 'Couldn’t send the report.';
+    }catch(e){ out.textContent = 'Couldn’t reach the server. Try again later.'; }
+  }
+
+  // A copy saved from someone's link is marked when the link ends, never deleted: "Revoked /
+  // Unavailable" when the sender removed it (no longer offered for trips or rides), "Link expired"
+  // when it ran out. The recipient deletes the copy themselves. Checked at most every 6 hours,
+  // without counting as a view and without sending any route data.
+  async function syncSharedCopies(force){
+    if (!SHARE_API) return;
+    const due = load().filter(r => r.origin === 'shared' && r.sharedFrom && !linkState(r) && (force || !r.linkCheckedAt || now() - r.linkCheckedAt > 6 * 3600e3));
+    const revoked = [];
+    for (const r of due){
+      try{
+        const res = await fetch(SHARE_API + '/v1/routes/' + r.sharedFrom + '/status');
+        if (res.status === 429) break;
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 410){
+          const why = body.error === 'link_revoked' ? 'revoked' : 'expired';
+          update(r.id, x => { x.linkState = why; delete x.linkEnded; x.linkCheckedAt = now(); });
+          if (why === 'revoked') revoked.push(r.name);
+          continue;
+        }
+        // 404 (an older Worker, or a record past its 30 days) changes nothing: the copy stays
+        if (res.ok || res.status === 404) update(r.id, x => { x.linkCheckedAt = now(); });
+      }catch(e){ break; }   // offline: try again next time
+    }
+    if (revoked.length){
+      toast(revoked.length === 1 ? 'The person who shared “' + revoked[0] + '” removed the link. Your copy is kept, marked Revoked / Unavailable.' : revoked.length + ' shared links were removed by their senders. Your copies are kept, marked Revoked / Unavailable.');
+      // take it out of the trip planner's route list if it was there (never during a ride)
+      const planning = typeof WIZARD_STEPS === 'undefined' || typeof currentStep === 'undefined' || WIZARD_STEPS[currentStep] === 'plan' || WIZARD_STEPS[currentStep] === 'compare';
+      if (planning && maps() && maps().refreshRoutes) maps().refreshRoutes();
+    }
+    if (due.length && $('rm-saved') && !$('rm-saved').hidden) renderSavedRoutes();
+  }
+
   function closeIncoming(){ incoming = null; closeSheet('rm-incoming'); maps() && maps().clearOverlay('incoming'); }
 
   // links: https://…/route#<id> opens route.html; the app gets ridersstop://route/<id>,
@@ -614,15 +696,17 @@
     const options = [];
     // 1. your saved routes that pass near here and end at the drop
     load().forEach(r => {
-      if (RS.status(r, now(), CFG) === 'unavailable') return;
+      if (RS.status(r, now(), CFG) === 'unavailable' || isRevoked(r)) return;
       const p = pathOf(r);
       if (RS.dist(p[p.length - 1], c.to) > CFG.match.radiusM) return;
       const rest = RS.remainder(p, pos.here);
       if (!rest || rest.offM > 150 || rest.meters < 200) return;
       const frac = rest.meters / Math.max(1, r.distanceM);
-      const base = (r.check && r.check.estSec) || RS.observedSec(r);
+      // the time basis is named: a map estimate, a recorded trip (yours or the sender's), or a stored estimate
+      const kind = RS.timeKind(r), base = (r.check && r.check.estSec) || RS.observedSec(r) || RS.estimatedSec(r);
+      const basis = r.check && r.check.estSec ? 'map estimate' : kind === 'you' ? 'your recorded trips' : kind === 'sender' ? 'recorded by the sender' : kind === 'estimated' ? (r.testData ? 'estimate, test route' : 'estimate') : 'no time known';
       options.push({ kind: 'saved', name: r.name, path: rest.path, meters: rest.meters, sec: base ? Math.round(base * frac) : null,
-        verified: r.check && r.check.status === 'matched', basis: r.check && r.check.estSec ? 'map estimate' : 'your past trips', routeId: r.id });
+        verified: r.check && r.check.status === 'matched', basis, routeId: r.id });
     });
     // 2. the map's road routes from here (Valhalla), other than the one you're on
     try{
@@ -648,7 +732,7 @@
     const dm = p.saveM, ds = p.saveSec;
     const time = ds == null ? 'time not known' : Math.abs(ds) < 60 ? 'about the same time' : RS.mins(Math.abs(ds)) + (ds > 0 ? ' faster' : ' slower');
     box.innerHTML = `<div class="rm-alert"><strong>Another way suggested</strong>
-      <span class="rm-small">Demo: in a real ride your driver would send this. Here it’s made on this phone.</span></div>
+      <span class="rm-small">Demo: in a real ride your driver would send this. Here it’s made on this device.</span></div>
       <p><b>${esc(p.name)}</b>${p.kind === 'saved' ? ' (your saved route)' : ''}</p>
       <p class="mono">${RS.km(p.meters)} to go instead of ${RS.km(p.cur.meters)} · ${esc(time)} (${esc(p.basis)})</p>
       <p class="rm-small">${dm > 0 ? RS.km(dm) + ' shorter' : RS.km(-dm) + ' longer'}. Your fare doesn’t change.</p>
@@ -677,8 +761,28 @@
 
   // ---------------------------------------------------------------- sheets
   const SHEETS = ['rm-saved', 'rm-preview', 'rm-share', 'rm-incoming'];
-  function openSheet(id){ SHEETS.forEach(s => { if (s !== id) $(s).hidden = true; }); $(id).hidden = false; $('rm-scrim').hidden = false; }
-  function closeSheet(id){ $(id).hidden = true; if (SHEETS.every(s => $(s).hidden)) $('rm-scrim').hidden = true; }
+  // In a browser, an open sheet adds one history entry, so the phone's Back button (or the browser's)
+  // closes the sheet instead of leaving the planner. The Android app uses native.js for Back.
+  const webBack = !isNative && !!(window.history && history.pushState);
+  let fromPop = false;
+  function openSheet(id){
+    SHEETS.forEach(s => { if (s !== id) $(s).hidden = true; }); $(id).hidden = false; $('rm-scrim').hidden = false;
+    if (webBack && !(history.state && history.state.rmSheet)) history.pushState({ rmSheet: true }, '');
+  }
+  function closeSheet(id){
+    $(id).hidden = true;
+    if (SHEETS.every(s => $(s).hidden)){
+      $('rm-scrim').hidden = true;
+      // drop the entry the sheet added, unless another sheet opens straight away (e.g. My saved routes → Share)
+      if (webBack && !fromPop) setTimeout(() => { if (!sheetOpen() && history.state && history.state.rmSheet) history.back(); }, 0);
+    }
+  }
+  if (webBack) window.addEventListener('popstate', () => {
+    if (!sheetOpen()) return;
+    fromPop = true;
+    try{ closeTop(); }finally{ fromPop = false; }
+    if (sheetOpen()) history.pushState({ rmSheet: true }, '');   // e.g. "Discard this recording?" answered No
+  });
   function sheetOpen(){ return SHEETS.some(s => !$(s).hidden); }
   // Android Back / tapping outside: close the top sheet (a preview isn't thrown away by accident)
   function closeTop(){
@@ -693,8 +797,9 @@
     candidatesFor, savedCardHtml, start: startRecording, pause: pauseRecording, resume: resumeRecording, stop: stopRecording,
     save: saveDraft, discard: discardDraft, refill: fillGaps, open: openSavedRoutes, close: closeSavedRoutes, show, use, rename, remove,
     toggleUnavailable, check: checkRoute, openShare, createLink, nativeShare, copy, revoke: revokeLink, linkInfo,
-    openShared: openSharedLink, keepIncoming, closeIncoming, linkFromUrl, suggest: suggestOtherWay,
+    openShared: openSharedLink, keepIncoming, closeIncoming, linkFromUrl, report: sendReport, syncShared: syncSharedCopies, suggest: suggestOtherWay,
     acceptReroute, rejectReroute, closeReroute, sheetOpen, closeTop, recording: () => !!rec,
+    _links: (id, open) => { if (open) linksOpen.add(id); else linksOpen.delete(id); },
     _load: load,   // tests
   };
 
@@ -706,8 +811,14 @@
     init.done = true;
     $('rm-share-name') && $('rm-share-name').addEventListener('change', e => { $('rm-share-owner-row').hidden = !e.target.checked; });
     // a link opened in the website's planner (/#shared=<id>)
+    if (load().some(r => r.origin === 'shared')) setTimeout(() => syncSharedCopies(), 3000);
     const id = linkFromUrl(location.hash);
     if (id){ history.replaceState(null, '', location.pathname + location.search); setTimeout(() => openSharedLink(id), 800); }
+    // a share link pasted into a tab where the planner is already open only changes the "#" part
+    window.addEventListener('hashchange', () => {
+      const sid = linkFromUrl(location.hash);
+      if (sid){ history.replaceState(null, '', location.pathname + location.search); openSharedLink(sid); }
+    });
     // the Android app opened by a ridersstop://route/<id> link
     if (isNative){
       const App = Cap.registerPlugin('App');

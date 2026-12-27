@@ -243,7 +243,7 @@ test('share payload: only the route; name only if chosen; ends hidden by default
 test('share message: the details, the link, and "not verified" when not checked', () => {
   const p = RS.sharePayload(saved(), { includeName: true, ownerName: 'Asha' }, T0);
   const text = RS.shareText(p, 'https://example.test/route#ABCDEFGHIJKLMNOPQRSTUV');
-  ['Route: Shortcut', 'From: MG Road', 'To: Cubbon Park', 'Distance: ', 'Observed travel time: 9 min', 'Status: Personally recorded · not verified', 'Shared by: Asha', 'View this route: https://example.test/route#ABCDEFGHIJKLMNOPQRSTUV']
+  ['Route: Shortcut', 'From: MG Road', 'To: Cubbon Park', 'Distance: ', 'Recorded travel time: 9 min', 'Status: Personally recorded · not verified', 'Shared by: Asha', 'View this route: https://example.test/route#ABCDEFGHIJKLMNOPQRSTUV']
     .forEach(s => assert.ok(text.includes(s), s + ' in:\n' + text));
   const checked = RS.sharePayload(saved({ check: { status: 'matched', at: T0, estSec: 600, warnings: [] } }), {}, T0);
   assert.ok(RS.shareText(checked, 'x').includes('matches the road map'));
@@ -254,4 +254,65 @@ test('noisier GPS (±8 m, 15 m accuracy): still on the road, distance within 6%'
   const pts = sum.pieces[0].points;
   assert.ok(Math.max(...pts.map(offRoad)) < 15, 'within 15 m of the road');
   assert.ok(Math.abs(sum.gpsM - ROAD_M) / ROAD_M < 0.06, `distance ${Math.round(sum.gpsM)} vs road ${Math.round(ROAD_M)}`);
+});
+
+test('report reasons: the app, the web planner and the share page offer exactly what the Worker accepts', () => {
+  const src = require('fs').readFileSync(path.join(__dirname, '..', '..', 'worker', 'src', 'shares.js'), 'utf8');
+  const worker = JSON.parse(/const REASONS = new Set\((\[[^\]]*\])\)/.exec(src)[1].replace(/'/g, '"'));
+  assert.deepEqual(RS.REPORT_REASONS.map(r => r[0]).sort(), worker.slice().sort());
+  assert.ok(RS.REPORT_REASONS.some(([k, l]) => k === 'blocked' && /can’t get through/.test(l)));
+});
+
+test('recorded and estimated travel times are kept apart and labelled differently', () => {
+  const mine = saved({ trips: [{ at: T0, travelSec: 600 }, { at: T0 + 864e5, travelSec: 660 }] });
+  assert.equal(RS.timeKind(mine), 'you');
+  assert.equal(RS.timeText(mine), 'You took 11 min (typical of 2 trips)');
+
+  const est = saved({ testData: true, trips: [{ at: T0, travelSec: 2710, estimated: true }] });
+  assert.equal(RS.observedSec(est), null, 'an estimate is never a recorded time');
+  assert.equal(RS.estimatedSec(est), 2710);
+  assert.equal(RS.timeKind(est), 'estimated');
+  assert.equal(RS.timeText(est), 'Estimated travel time: 45 min (test route)');
+  assert.equal(RS.timeText(Object.assign({}, est, { testData: false })), 'Estimated travel time: 45 min');
+  const many = saved({ trips: new Array(5).fill({ at: T0, travelSec: 500, estimated: true }) });
+  assert.equal(RS.status(many, T0), 'personal', 'estimates never count as repeated trips');
+
+  const fromSender = saved({ origin: 'shared', trips: [{ at: T0, travelSec: 560, by: 'sender' }] });
+  assert.equal(RS.timeKind(fromSender), 'sender');
+  assert.equal(RS.timeText(fromSender), 'Recorded travel time (by the sender): 9 min');
+  assert.ok(!/You took/.test(RS.timeText(fromSender)), 'the recipient did not take this trip');
+
+  const c = RS.compare(est, [{ name: 'Via X', meters: 8100, sec: 1680 }], { vehicle: 'auto' }, T0);
+  assert.equal(c.observedSec, null);
+  assert.equal(c.timeText, 'Estimated travel time: 45 min (test route)');
+  assert.equal(c.savingSec, 1680 - 2710, 'compared on the estimate');
+
+  const p = RS.sharePayload(Object.assign({}, est, { testData: false }), {}, T0);   // an estimate that isn't test data (test routes aren't shared)
+  assert.equal(p.travelSec, null, 'an estimate is not sent as a recorded time');
+  assert.equal(p.estSec, 2710);
+  assert.match(RS.shareText(p), /Estimated travel time: 45 min/);
+  assert.doesNotMatch(RS.shareText(p), /Recorded travel time/);
+  assert.match(RS.shareText(RS.sharePayload(mine, {}, T0)), /Recorded travel time: 11 min/);
+});
+
+test('test routes are labelled "Test route (not recorded)" and genuine recordings keep "Personally recorded"', () => {
+  const test = saved({ testData: true, trips: [{ at: T0, travelSec: 599, estimated: true }] });
+  assert.equal(RS.status(test, T0), 'test');
+  assert.equal(RS.STATUS.test.label, 'Test route (not recorded)');
+  // genuine routes never get the test label
+  assert.equal(RS.status(saved(), T0), 'personal', 'a GPS recording stays "Personally recorded"');
+  assert.equal(RS.STATUS.personal.label, 'Personally recorded');
+  assert.equal(RS.status(saved({ trips: [0, 1, 2].map(d => ({ at: T0 + d * 864e5, travelSec: 560 })) }), T0 + 3 * 864e5), 'repeated');
+  assert.equal(RS.status(saved({ origin: 'shared', trips: [{ at: T0, travelSec: 560, by: 'sender' }] }), T0), 'shared', 'a shared copy stays "Shared with you"');
+  for (const notTest of [undefined, false, 'true', 1, null]) assert.notEqual(RS.status(saved({ testData: notTest }), T0), 'test', 'only testData === true marks test data: ' + notTest);
+  assert.equal(RS.status(saved({ origin: 'shared', testData: true }), T0), 'shared', 'a shared copy is never relabelled as a test route');
+  assert.equal(RS.status(Object.assign({}, test, { unavailableUntil: T0 + 864e5 }), T0), 'unavailable', '"Not passable now" still shows on a test route');
+  // the test label is used by test data only
+  assert.deepEqual(Object.entries(RS.STATUS).filter(([, v]) => /test/i.test(v.label)).map(([k]) => k), ['test']);
+  // test routes are never shared (a link would show them as somebody's recording)
+  assert.equal(RS.canShare(test), false);
+  assert.equal(RS.canShare(saved()), true);
+  assert.equal(RS.canShare(saved({ origin: 'shared' })), false);
+  assert.throws(() => RS.sharePayload(test, {}, T0), /test routes are not shared/);
+  assert.equal(RS.sharePayload(saved(), {}, T0).status, 'personal');
 });

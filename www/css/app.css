@@ -860,8 +860,10 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 @keyframes rm-blink{ 50%{ opacity:.25; } }
 @media (min-width:760px){ .rm-recorder{ left:auto; width:420px; } }
 .rm-toast{
-  position:fixed; z-index:70; left:50%; transform:translateX(-50%); bottom:calc(var(--sa-bottom) + 24px);
+  /* above the bottom button (never over it), and taps pass through to whatever is underneath */
+  position:fixed; z-index:70; left:50%; transform:translateX(-50%); bottom:calc(var(--sa-bottom) + 96px);
   max-width:min(92vw, 440px); background:var(--ink); color:var(--paper); padding:10px 14px; border-radius:12px; font-size:13.5px; box-shadow:var(--shadow);
+  pointer-events:none;
 }
 .rm-toast[hidden]{ display:none; }
 .rm-sheet h2{ font-size:18px; }
@@ -891,6 +893,7 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 .rm-chip.share{ background:var(--accent-soft); color:var(--accent-ink); }
 .rm-chip.st-repeated, .rm-chip.st-community{ background:var(--lime-soft); color:var(--lime-ink); }
 .rm-chip.st-unavailable{ background:var(--warn-soft); color:var(--warn); }
+.rm-chip.st-test{ background:var(--warn-soft); color:var(--warn); }
 .rm-warn{ margin:6px 0; padding-left:18px; font-size:12.5px; color:var(--ink-soft); }
 .rm-warn li{ margin:2px 0; }
 .rm-warn-box{ background:var(--warn-soft); color:var(--ink); border-radius:10px; padding:8px 10px; font-size:13px; margin:8px 0; }
@@ -900,6 +903,7 @@ details.not-suggested[open] > summary svg{ transform:rotate(180deg); }
 .rm-item-top{ display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
 .rm-item .badge-row{ margin:6px 0; }
 .rm-links summary{ font-size:13px; font-weight:700; cursor:pointer; margin-top:4px; }
+.rm-report select{ min-height:40px; border-radius:10px; border:1.5px solid var(--line); background:var(--paper-raised); color:var(--ink); padding:0 8px; max-width:100%; }
 .rm-link-row{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12.5px; padding:6px 0; border-top:1px solid var(--line); }
 .rm-link-row span{ flex:1; min-width:140px; }
 .rm-link{ width:100%; min-height:40px; border-radius:10px; border:1.5px solid var(--line); padding:0 10px; font-size:13px; background:var(--paper); color:var(--ink); }

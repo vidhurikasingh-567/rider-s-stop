@@ -39,6 +39,8 @@
     community:   { label: 'Community verified',      note: 'Confirmed by other riders.' },
     unavailable: { label: 'Temporarily unavailable', note: 'Marked as not passable right now.' },
     shared:      { label: 'Shared with you',         note: 'Someone else recorded this route. Not checked by you.' },
+    // TEST DATA added for local testing (route.testData): never a recording, never "Personally recorded"
+    test:        { label: 'Test route (not recorded)', note: 'Test data added for testing. Nobody recorded this trip.' },
   };
 
   const VEHICLE_CLASSES = {
@@ -309,14 +311,34 @@
     if (!a.length) return null;
     return a.length % 2 ? a[(a.length - 1) / 2] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2;
   }
-  function observedSec(route){ return median((route.trips || []).map(t => t.travelSec)); }
+  // A trip time is either RECORDED (a real recorded trip: by you, or by the sender of a shared route,
+  // trip.by === 'sender') or ESTIMATED (trip.estimated: e.g. a route service estimate, as in test data).
+  // The two are never mixed: observedSec is recorded trips only, estimatedSec estimated ones only.
+  const recordedTrips = route => (route.trips || []).filter(t => !t.estimated);
+  function observedSec(route){ return median(recordedTrips(route).map(t => t.travelSec)); }
+  function estimatedSec(route){ return median((route.trips || []).filter(t => t.estimated).map(t => t.travelSec)); }
+  // whose time it is: 'you' | 'sender' | 'estimated' | null (no time)
+  function timeKind(route){
+    const rec = recordedTrips(route);
+    if (rec.length) return rec.every(t => t.by === 'sender') ? 'sender' : 'you';
+    return estimatedSec(route) != null ? 'estimated' : null;
+  }
+  // the one line that says what a saved route's travel time is
+  function timeText(route){
+    const k = timeKind(route);
+    if (k === 'estimated') return 'Estimated travel time: ' + mins(estimatedSec(route)) + (route.testData ? ' (test route)' : '');
+    if (k === 'sender') return 'Recorded travel time (by the sender): ' + mins(observedSec(route));
+    if (k === 'you'){ const n = recordedTrips(route).length; return 'You took ' + mins(observedSec(route)) + (n > 1 ? ' (typical of ' + n + ' trips)' : ''); }
+    return '';
+  }
 
   function status(route, now, cfg){
     const c = cfg || config();
     if (route.unavailableUntil && route.unavailableUntil > now) return 'unavailable';
     if (route.origin === 'shared') return 'shared';
+    if (route.testData === true) return 'test';         // only test data carries this flag; recordings never do
     if (route.communityVerified) return 'community';   // needs real accounts: the app never sets this yet
-    const recent = (route.trips || []).filter(t => now - t.at <= c.repeated.withinDays * 864e5);
+    const recent = recordedTrips(route).filter(t => now - t.at <= c.repeated.withinDays * 864e5);   // estimates never count as trips
     return recent.length >= c.repeated.trips ? 'repeated' : 'personal';
   }
 
@@ -391,14 +413,16 @@
   }
 
   // Compare a saved route with the map's routes for this trip. No ranking: it describes.
-  //   estSec: the map's estimate for this path (road check), else what you observed
+  //   estSec: the map's estimate for this path (road check); observedSec: recorded trips;
+  //   estimatedSec: an estimate stored instead of a recorded trip (never shown as "You took")
   function compare(route, mapRoutes, ctx, now, cfg){
     const fastest = (mapRoutes || []).reduce((b, r) => (!b || r.sec < b.sec ? r : b), null);
-    const obs = observedSec(route);
+    const obs = observedSec(route), guess = estimatedSec(route);
     const est = route.check && route.check.estSec ? route.check.estSec : null;
-    const basis = est || obs;
+    const basis = est || obs || guess;
     const warnings = warningsFor(route, ctx, now, cfg);
-    const out = { distanceM: route.distanceM, estSec: est, observedSec: obs, trips: (route.trips || []).length, warnings };
+    const out = { distanceM: route.distanceM, estSec: est, observedSec: obs, estimatedSec: guess, timeKind: timeKind(route), timeText: timeText(route),
+      trips: recordedTrips(route).length, warnings };
     if (fastest && basis){
       out.savingSec = Math.round(fastest.sec - basis);
       out.savingM = Math.round(fastest.meters - route.distanceM);
@@ -446,7 +470,9 @@
   const cleanText = (s, max) => String(s == null ? '' : s).normalize('NFKC').replace(/[\u0000-\u001F\u007F-\u009F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
   // what goes to the server for a share link: the route only, no times of day, no account
+  const canShare = route => !!route && route.origin !== 'shared' && route.testData !== true;
   function sharePayload(route, opts, now, cfg){
+    if (route && route.testData === true) throw new Error('test routes are not shared');
     const c = cfg || config();
     const o = Object.assign({ includeName: false, ownerName: '', hideEnds: true, expiryDays: c.share.defaultExpiryDays }, opts);
     const full = route.path || decode(route.poly);
@@ -458,8 +484,9 @@
       to: cleanText(o.toLabel != null ? o.toLabel : route.to && route.to.label, 80),
       poly: encode(path),
       distanceM: Math.round(pathLength(path)),
+      // travelSec is a RECORDED time only; an estimated time (no recorded trip) goes out as estSec
       travelSec: observedSec(route) != null ? Math.round(observedSec(route)) : null,
-      estSec: route.check && route.check.estSec ? route.check.estSec : null,
+      estSec: route.check && route.check.estSec ? route.check.estSec : (estimatedSec(route) != null ? Math.round(estimatedSec(route)) : null),
       status: st === 'shared' ? 'personal' : st,
       check: route.check ? route.check.status : 'unchecked',
       warnings: warningsFor(route, null, now, c).filter(w => w !== 'shared' && w !== 'reported').slice(0, 8),
@@ -471,6 +498,16 @@
     };
   }
 
+  // what someone can report about a shared route (the Worker accepts exactly these)
+  const REPORT_REASONS = [
+    ['closed', 'Road closed'],
+    ['blocked', 'Blocked or can’t get through'],
+    ['one-way', 'Wrong way on a one-way'],
+    ['private', 'Private or gated road'],
+    ['unsafe', 'Unsafe'],
+    ['wrong', 'Route is wrong'],
+  ];
+
   const km = m => (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
   const mins = s => Math.max(1, Math.round(s / 60)) + ' min';
 
@@ -479,7 +516,7 @@
     if (p.from) lines.push('From: ' + p.from);
     if (p.to) lines.push('To: ' + p.to);
     lines.push('Distance: ' + km(p.distanceM));
-    if (p.travelSec) lines.push('Observed travel time: ' + mins(p.travelSec));
+    if (p.travelSec) lines.push('Recorded travel time: ' + mins(p.travelSec));
     else if (p.estSec) lines.push('Estimated travel time: ' + mins(p.estSec));
     lines.push('Status: ' + (STATUS[p.status] || STATUS.personal).label + (p.check === 'matched' ? ' · matches the road map' : ' · not verified'));
     if (p.ownerName) lines.push('Shared by: ' + p.ownerName);
@@ -488,10 +525,10 @@
   }
 
   return {
-    DEFAULTS, STATUS, WARNINGS, VEHICLE_CLASSES, config, vehicleClass,
+    DEFAULTS, STATUS, WARNINGS, REPORT_REASONS, VEHICLE_CLASSES, config, vehicleClass,
     dist, pathLength, simplify, smooth, nearest, encode, decode,
     createRecorder, addFix, pause, resume, interrupt, stop, summary, assemble, canSave,
-    median, observedSec, status, matchTrip, roadCheck, warningsFor, compare, remainder,
+    canShare, median, observedSec, estimatedSec, timeKind, timeText, status, matchTrip, roadCheck, warningsFor, compare, remainder,
     trimEnds, sharePayload, shareText, cleanText, km, mins,
   };
 });

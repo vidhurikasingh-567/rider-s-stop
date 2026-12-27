@@ -35,7 +35,8 @@ The same Worker and the same SQLite Durable Object also keep **shared route link
 | `POST /v1/routes` | Stores one route that a user chose to share. Returns `{ id, key, expiresAt }`. Only the app and the website (allowed origins) can create links. |
 | `GET /v1/routes/<id>` | Anyone with the link can view the route. With `X-Share-Key` (the owner's key): views and reports too. |
 | `DELETE /v1/routes/<id>` | With `X-Share-Key`: removes the link and deletes the route. |
-| `POST /v1/routes/<id>/report` | `{ "reason": "closed" | "one-way" | "private" | "unsafe" | "wrong" }`: one report per network per link per day. |
+| `GET /v1/routes/<id>/status` | Whether the link is still on: `{ active, expiresAt }`, or 410 / 404. No route data, and not counted as a view. Saved copies use it to notice that the sender removed the link. Counts towards the view limit. |
+| `POST /v1/routes/<id>/report` | `{ "reason": "closed" | "blocked" | "one-way" | "private" | "unsafe" | "wrong" }`: one report per network per link per day. |
 
 | Area | What it does |
 |---|---|

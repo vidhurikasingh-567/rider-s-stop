@@ -128,4 +128,17 @@ website deployed first.
 - [ ] Open the link on another phone: the web page shows the route; "Open in the Rider's Stop
       app" opens the app (if installed) with the route preview.
 - [ ] Remove link: the link then says it was removed.
+- [ ] On the second phone, save the shared route before the link is removed; after removal, open
+      My saved routes: the copy is kept, marked "Revoked / Unavailable", isn't offered for
+      trips, and can be deleted by hand.
+- [ ] Travel times are labelled by where they come from: your own recording says "You took …";
+      a copy saved from someone's link says "Recorded travel time (by the sender): …" (never
+      "You took"); an estimate says "Estimated travel time: …" ("(test route)" for test data).
+- [ ] A route you recorded shows "Personally recorded" and "recorded <date>". Only test data shows
+      "Test route (not recorded)" and "Added <date>", and has no Share button.
+- [ ] Report a problem from the web page and from the app's preview ("Blocked or can't get
+      through"); the sender's Views shows the reason.
+- [ ] Website on a phone browser (Chrome): open a link, use "Use it in Rider's Stop on the web",
+      record a short walk with the tab open, Copy and Share….
+- [ ] Website on a computer: the share page shows the map beside the details; no app button.
 - [ ] Battery use during a 15-minute recording looks reasonable.

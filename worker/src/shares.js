@@ -4,6 +4,8 @@
 // GET    /v1/routes/<id>          → 200 { route, expiresAt, reports }  (anyone with the link)
 //                                    with header X-Share-Key: the owner's view (views, reports by reason)
 // DELETE /v1/routes/<id>          header X-Share-Key → 200 { revoked: true }
+// GET    /v1/routes/<id>/status   → 200 { active, expiresAt } or 410/404; no route data, not counted as a view
+//                                    (lets a saved copy notice that the sender removed the link)
 // POST   /v1/routes/<id>/report   body { reason }   → 200 { ok: true }
 //
 // Privacy and safety:
@@ -22,7 +24,7 @@ const STATUSES = new Set(['personal', 'repeated', 'unavailable']);
 const CHECKS = new Set(['matched', 'partial', 'failed', 'unchecked']);
 const VEHICLES = new Set(['two-wheeler', 'three-wheeler', 'car']);
 const WARNINGS = new Set(['mismatch', 'not-on-map', 'unchecked', 'unpaved', 'private', 'narrow', 'not-for-cars', 'stale', 'gap', 'gap-missing', 'unavailable']);
-const REASONS = new Set(['closed', 'one-way', 'private', 'unsafe', 'wrong']);
+const REASONS = new Set(['closed', 'blocked', 'one-way', 'private', 'unsafe', 'wrong']);
 const EXPIRY_DAYS = new Set([1, 7, 30]);
 const KEYS = new Set(['name', 'from', 'to', 'poly', 'distanceM', 'travelSec', 'estSec', 'status', 'check', 'warnings',
   'vehicle', 'recordedMonth', 'ownerName', 'endsHidden', 'expiryDays']);
@@ -141,9 +143,10 @@ export function shareCors(origin, allowed){
 
 // everything under /v1/routes; returns null when the path isn't ours
 export async function handleShares(request, env, url, cors, ipHashOf){
-  const m = /^\/v1\/routes(?:\/([^/]+))?(\/report)?$/.exec(url.pathname);
+  const m = /^\/v1\/routes(?:\/([^/]+))?(\/report|\/status)?$/.exec(url.pathname);
   if (!m) return null;
-  const id = m[1], isReport = !!m[2];
+  const id = m[1], isReport = m[2] === '/report', isStatus = m[2] === '/status';
+  if (m[2] && !id) return reply(404, { error: 'not_found' }, cors);
   if (request.method === 'OPTIONS') return cors ? new Response(null, { status: 204, headers: cors }) : reply(403, { error: 'origin_not_allowed' });
   if (String(env.IP_SALT || '').length < 32) return reply(503, { error: 'not_configured' }, cors);
   if (id !== undefined && !ID_RE.test(id)) return reply(404, { error: 'not_found' }, cors);
@@ -184,6 +187,17 @@ export async function handleShares(request, env, url, cors, ipHashOf){
     if (r.status === 'missing') return reply(404, { error: 'not_found' }, cors);
     if (r.status === 'rate_limited') return reply(429, { error: 'rate_limited' }, cors, { 'Retry-After': '3600' });
     return reply(200, { ok: true, counted: r.status === 'counted' }, cors);
+  }
+
+  // is the link still on? (no route data, no view counted)
+  if (isStatus){
+    if (request.method !== 'GET') return reply(405, { error: 'method_not_allowed' }, cors);
+    const r = await store.shareStatus({ id, ipHash });
+    log('log', { ev: 'share_status', result: r.status });
+    if (r.status === 'rate_limited') return reply(429, { error: 'rate_limited' }, cors, { 'Retry-After': '60' });
+    if (r.status === 'missing') return reply(404, { error: 'not_found' }, cors);
+    if (r.status === 'gone') return reply(410, { error: r.why }, cors);
+    return reply(200, { active: true, expiresAt: new Date(r.expires).toISOString() }, cors);
   }
 
   const keyHeader = request.headers.get('X-Share-Key');
@@ -264,6 +278,20 @@ export const shareMethods = {
       for (const r of this.sql.exec(`SELECT reason, n FROM share_reports WHERE id = ?`, id).toArray()) byReason[r.reason] = r.n;
       const reportTotal = Object.values(byReason).reduce((a, b) => a + b, 0);
       return { status: 'ok', body: row.body, expires: row.expires, owner, views: row.views + (owner || keyHash ? 0 : 1), byReason, reportTotal };
+    });
+  },
+
+  shareStatus({ id, ipHash }){
+    return this.ctx.storage.transactionSync(() => {
+      const now = Date.now();
+      const minute = Math.floor(now / 60000), k = limitKey('shv', ipHash, minute);
+      if (this._count(k) >= num(this.env.SHARE_READ_PER_IP_MINUTE, 60)) return { status: 'rate_limited' };
+      this._bump(k, (minute + 2) * 60000);
+      const row = this.sql.exec(`SELECT revoked, expires, body FROM shares WHERE id = ?`, id).toArray()[0];
+      if (!row) return { status: 'missing' };
+      if (row.revoked) return { status: 'gone', why: 'link_revoked' };
+      if (row.expires <= now || !row.body) return { status: 'gone', why: 'link_expired' };
+      return { status: 'ok', expires: row.expires };
     });
   },
 

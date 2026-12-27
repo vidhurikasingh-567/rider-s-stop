@@ -39,7 +39,7 @@
     if (!reason){ out.textContent = 'Choose what’s wrong first.'; return; }
     try{
       const res = await fetch(API + '/v1/routes/' + id + '/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason }) });
-      out.textContent = res.ok ? 'Thanks. The person who shared it will see that a problem was reported.' : res.status === 429 ? 'Too many reports from this network today.' : 'Couldn’t send the report.';
+      out.textContent = res.ok ? 'Thanks. The person who shared it will see that a problem was reported.' : res.status === 410 ? 'This link has been removed or has expired.' : res.status === 429 ? 'Too many reports from this network today.' : 'Couldn’t send the report.';
     }catch(e){ out.textContent = 'Couldn’t reach the server. Try again later.'; }
   }
 
@@ -66,8 +66,8 @@
     card.innerHTML = `<h1>${esc(rt.name)}</h1>
       <p class="rm-small">${esc(rt.from || 'Start')} → ${esc(rt.to || 'End')}${rt.ownerName ? ' · shared by ' + esc(rt.ownerName) : ''}</p>
       <div class="rm-stats-row"><div class="rm-stat"><b>${RS.km(rt.distanceM)}</b><span>distance</span></div>
-      ${rt.travelSec ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>observed time</span></div>` : ''}
-      ${rt.estSec ? `<div class="rm-stat"><b>${RS.mins(rt.estSec)}</b><span>map estimate</span></div>` : ''}</div>
+      ${rt.travelSec ? `<div class="rm-stat"><b>${RS.mins(rt.travelSec)}</b><span>recorded time</span></div>` : ''}
+      ${rt.estSec ? `<div class="rm-stat"><b>${RS.mins(rt.estSec)}</b><span>estimated time</span></div>` : ''}</div>
       <div class="badge-row"><span class="rm-chip">${esc(st.label)}</span>${rt.senderCheck === 'matched' ? '<span class="rm-chip good">Matched the road map (sender’s check)</span>' : '<span class="rm-chip warn">Not verified</span>'}
       <span class="rm-chip">${esc((RS.VEHICLE_CLASSES[rt.vehicle] || RS.VEHICLE_CLASSES.car).label)}</span></div>
       ${warn.length ? `<ul class="rm-warn">${warn.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
@@ -78,8 +78,9 @@
         ${isAndroid ? `<a class="rm-send-btn" href="${esc(intent)}">Open in the Rider’s Stop app</a>` : ''}
         <a class="rm-send-btn" href="${esc(plan)}">Use it in Rider’s Stop on the web</a>
       </div>
+      <p class="rm-small">${isAndroid ? 'No app? The button opens the web planner instead.' : 'The Rider’s Stop app is for Android phones. On this device, use the web planner: it opens this route the same way.'}</p>
       <details class="rp-report"><summary class="rm-small">Report a problem with this route</summary>
-        <div class="rm-actions"><select id="rp-reason" aria-label="What’s wrong"><option value="">What’s wrong?</option><option value="closed">Road closed</option><option value="one-way">Wrong way on a one-way</option><option value="private">Private or gated road</option><option value="unsafe">Unsafe</option><option value="wrong">Route is wrong</option></select>
+        <div class="rm-actions"><select id="rp-reason" aria-label="What’s wrong"><option value="">What’s wrong?</option>${RS.REPORT_REASONS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
         <button type="button" id="rp-report-btn">Send</button></div><p class="rm-small" id="rp-report-out" role="status"></p></details>`;
     $('rp-report-btn').addEventListener('click', report);
   }

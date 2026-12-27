@@ -43,6 +43,8 @@ Only if the app ever goes beyond a demo:
 - [ ] With real sign-in: require a token to create links (`REQUIRE_AUTH = "true"`) and tie links
       to accounts, so the owner can remove them from any device.
 - [ ] Review `SHARE_PER_IP_DAY`, `SHARE_MAX_ACTIVE` and `SHARE_READ_PER_IP_MINUTE`.
+- [ ] Deploy the Worker before (or with) the website: the website's report reason "blocked" and the
+      saved-copy check (`/status`) need the new Worker.
 - [ ] Decide on background recording (foreground service, new permission, Play Store declaration).
 - [ ] Optional: verified Android App Links (`.well-known/assetlinks.json`) so `https` links open
       the app directly.

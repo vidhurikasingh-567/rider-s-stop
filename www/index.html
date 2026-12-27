@@ -407,7 +407,7 @@
       <button type="button" class="rm-ride-btn" id="rm-ride-record" onclick="routeMemory.start()"><span class="rm-dot"></span>Record route</button>
       <button type="button" class="rm-ride-btn" id="rm-ride-suggest" onclick="routeMemory.suggest()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-return"/></svg>Suggest another way</button>
     </div>
-    <p class="rm-small rm-ride-note">Record route uses this phone’s real GPS while the app is open. Rides here are simulated, so a suggested way is made on this phone, not sent by a real driver.</p>
+    <p class="rm-small rm-ride-note">Record route uses this device’s real GPS while the app or page is open. Rides here are simulated, so a suggested way is made on this device, not sent by a real driver.</p>
     <div class="rm-reroute" id="rm-reroute" role="status" aria-live="polite" hidden></div>
 
     <div class="lbl-row"><span>Checkpoints · tap one to go there</span></div>
@@ -616,7 +616,7 @@
   <label class="rm-field">Recorded on
     <select id="rm-vehicle"><option value="two-wheeler">Two-wheeler</option><option value="three-wheeler">Auto / e-rickshaw</option><option value="car">Car</option></select></label>
   <label class="rm-check" id="rm-same-row" hidden><input type="checkbox" id="rm-same"> Add as another trip on “<span id="rm-same-name"></span>”</label>
-  <p class="rm-small">Saved on this phone only. It will be checked against the road map (OpenStreetMap) after saving.</p>
+  <p class="rm-small">Saved on this device only. It will be checked against the road map (OpenStreetMap) after saving.</p>
   <div class="rm-actions">
     <button type="button" class="primary" id="rm-save" onclick="routeMemory.save()">Save route</button>
     <button type="button" onclick="routeMemory.discard()">Discard</button>
@@ -629,7 +629,7 @@
     <h2>My saved routes</h2>
     <button type="button" class="back-btn" onclick="routeMemory.close()" aria-label="Close"><svg class="icon" viewBox="0 0 24 24"><use href="#i-close"/></svg></button>
   </div>
-  <p class="rm-small">Private to this phone. A route you save shows next to the map’s routes when a trip has the same start and end. It’s never picked for you just because it’s shorter.</p>
+  <p class="rm-small">Private to this device. A route you save shows next to the map’s routes when a trip has the same start and end. It’s never picked for you just because it’s shorter.</p>
   <div class="rm-actions"><button type="button" class="primary" onclick="routeMemory.start()"><span class="rm-dot"></span>Record a route</button></div>
   <div id="rm-saved-list"></div>
 </section>
@@ -711,7 +711,7 @@
     <div class="drawer-label">My routes</div>
     <button type="button" class="drawer-link" onclick="routeMemory.open()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-pin"/></svg>My saved routes</button>
     <button type="button" class="drawer-link" onclick="routeMemory.start()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-locate"/></svg>Record a route</button>
-    <p class="drawer-about">Saved routes stay private on this phone unless you share a link.</p>
+    <p class="drawer-about">Saved routes stay private on this device unless you share a link.</p>
   </div>
 
   <div class="drawer-group">

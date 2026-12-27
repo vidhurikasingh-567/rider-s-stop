@@ -987,3 +987,168 @@ plugin) and `DEVICE_TEST_CHECKLIST.md` section 11.
 - No map image is attached to shared messages; the link opens a map instead.
 
 Nothing has been pushed, and the Worker, the website and the APK were not deployed or rebuilt.
+
+**#113 · 26 Dec, evening** `[Git]`: approval to commit, after a final review
+> Yes, I approve committing the route-memory feature. Before committing, perform one final review: …
+
+Outcome: the review found 28 files (18 changed, 10 new; an earlier count of "9 new" was wrong),
+no secrets or personal details, `main` unchanged and all tests passing. The work was committed on
+`feature/route-memory` as `87c3db8`, "Add route recording, saved routes and shareable route
+links", by the user's GitHub account as author and committer, with no co-author lines. Not pushed.
+
+**#114 · about 21:50** `[Feature]` `[Web]`: web application enhancement
+> One additional requirement: **Web Application Enhancement** Alongside the Android application, ensure that the existing Firebase Hosting web.app version is also updated to support the new functionality. …
+
+Summary: make the website support the same route features (route preview from the saved GPS path,
+opening share links, details, warnings, reporting, open-in-app, fallback to the web planner,
+mobile and desktop layouts), keep everything that already works, keep private routes private,
+make removed links stop working on the web too; commit on `feature/route-memory` after review;
+no deploy or push without separate approval.
+
+### Web version (after #114)
+
+The website and the app run the same `www/` code, so most of this already worked in a browser:
+recording (the browser's GPS while the tab is open), saved routes, route choice, "another way"
+in the simulated ride, sharing (the browser's share menu, or WhatsApp, Telegram, SMS and Copy),
+and the share page `route.html`. The review found these gaps, now fixed:
+
+| Gap | Change |
+|---|---|
+| A route saved from someone's link didn't know the sender had removed the link | A saved copy follows its link. The Worker has a new `GET /v1/routes/<id>/status` that says only whether the link is on, sends no route data and isn't counted as a view. The app and the website check saved copies at start-up and when My saved routes opens (at most every 6 hours). First version: a removed link deleted the copy. Changed after #116: the copy is kept and marked (see #116). |
+| Reporting was only on the share page | The same report form is in the planner's shared-route preview and on saved copies, in the app and on the website. |
+| No reason for a route that can't be used | New reason "Blocked or can't get through" (`blocked`), accepted by the Worker. The reasons now come from one list in `route-memory.js`, and a test checks that it matches the Worker's. |
+| The sender saw only a count of reports | The link's views now show the reasons, e.g. "1 problem report (Road closed)". |
+| Copy failed silently when the browser blocks the clipboard | Tries the clipboard, then the older copy command, then shows the message to copy by hand. |
+| The share page was a narrow column on a computer | From 900 px wide: map on the left (full height), details on the right. Phones are unchanged. |
+| On iPhone or a computer there was no explanation for the missing app button | The page says the app is for Android and the web planner opens the route the same way. On Android it says the button falls back to the web planner when the app isn't installed. |
+| Recording in a browser | A note says to keep the tab open and in front; a phone with GPS gives the best route. |
+| Hosting | `/route` is served with `X-Robots-Tag: noindex` and `Referrer-Policy: no-referrer`, as well as the page's own tags. |
+
+Tests after the web changes (27 Dec): route rules 17/17 (new: the report reasons match the
+Worker's); test16 95/95 (10 new checks: browser recording note, Copy fallback, the new reason on
+the page and in the planner, report from the planner, the reason shown to the sender, a saved copy
+removed after its link is removed, no app button off Android, desktop layout, hosting headers);
+Worker share tests 63/63 (7 new: status endpoint, "blocked", status not counted as a view). In
+the full `npm test` run, test2 and test4 timed out and one Worker search load check fell short
+while the PC was very slow (the clock jumped by over two hours); each passed when run again on its
+own (test2 and test4 in about 5 s, Worker 108/108). Nothing was tested on a phone.
+
+Unchanged on purpose: private saved routes never leave the device (only a route the user chooses
+to share is sent, without the hidden first and last stretch); the share page only fetches the one
+link in its address; a guessed link says "doesn't exist".
+
+**#115 · 27 Dec** `[Web]` `[Bug]`: the website doesn't show the changes; pickup error
+> I have checked the web.app version of my application, and I don't see the expected changes. … "Couldn't find the pickup place. Pick it from the suggestions or tap the map." …
+
+Summary: check the real website in a browser instead of assuming that the app and the website
+share everything; find why pickup fails; compare Android and web; fix what is missing; test the
+whole journey in a real browser with screenshots; no commit, push or deploy yet.
+
+Findings:
+- The live website is still the version of 22 Dec 22:14 (`7d6acc9`, deployed that evening).
+  Nothing since then was deployed: not the Geoapify search (25 Dec), not the ratings, not the
+  route features. `/route` and `js/route-ui.js` return 404 there. Deploying was never approved,
+  so the website could not show these changes.
+- The pickup message comes from that old code: a place typed without choosing a suggestion was
+  looked up with Photon inside the chosen state. Reproduced in Chrome on the live site: "Connaught
+  Place" with the state set to Karnataka gives exactly that message, and the page still lets you go
+  on to "Choose a ride" with fares for a trip it couldn't place. Misspelled or vague text was
+  silently guessed. The current code (since 25 Dec) never guesses: a place is confirmed by choosing
+  a suggestion or tapping the map, and "Choose ride" waits for both.
+- Photon stopped answering for a while during the tests (time-outs). The website's main search is
+  Geoapify through the Worker; Photon is only the backup.
+
+Tested in real Chrome (DevTools protocol from Node, no packages; scripts kept outside the project):
+this PC's `www/` on a local server, the Worker code running locally, real OpenFreeMap tiles, real
+Valhalla routes and map matching; simulated GPS positions along a real road. Bugs found that way
+and fixed (they affected the app too, as it is the same code):
+
+| Bug | Fix |
+|---|---|
+| For about 4 s after a route notice (e.g. after "Use for a trip"), the notice covered "Choose ride" and swallowed the tap | The notice sits above the bottom button and lets taps through |
+| After "Views", the "Share links" section folded shut, hiding the numbers | Open sections stay open when the list redraws |
+| A demo saved place picked again from Recent filled the box with "…, Saved place" | Recent keeps only the address; older entries are read correctly |
+| A share link pasted into a tab where the planner was open did nothing | The planner also reacts to the address changing after "#" |
+| The share page had no padding (the app's safe-area values aren't loaded there) | Its own padding |
+| In a browser, Back left the planner while a route sheet was open | Each open sheet adds one history entry; Back closes it (the app keeps using Android Back). A first version closed the share sheet when going straight from My saved routes to Share; caught by the browser run and fixed |
+| Blocked location in a browser: the note pointed to Android settings, and the block was only found later | Browser wording, and the permission is checked first |
+| "No places found … in Karnataka" didn't mention the state | It now says to change the state above if the place is elsewhere |
+
+Unrelated warning seen in Chrome: OpenFreeMap's style asks for a "wood-pattern" image it doesn't
+include (harmless; from the map style, not the app).
+
+Test-setup correction: four headless Microsoft Edge processes left running since 22 Dec by earlier
+map tests (profiles in the session's scratch folder) still held port 9333, which the browser
+script used. The early browser runs were therefore most likely driven in that Edge (also
+Chromium), not in the Chrome the script started. They were stopped; the final runs use their own
+ports and check that the browser answering is the Chrome just launched, and print its version.
+
+**#116 · 27 Dec** `[Web]` `[Feature]`: keep the recipient's copy when a link is revoked
+> One important correction: In my earlier instructions, I explicitly requested that revoking a shared link should NOT delete the recipient's saved local copy. …
+
+Outcome: that instruction was not found in the earlier messages (#114 asked that removed links
+stop working on the web; deleting the copy had been Claude's own choice, flagged in its report).
+Changed as asked:
+- removed by the sender: the copy is kept and marked **Revoked / Unavailable**, with a note; it is
+  never offered next to the map's routes or during a ride, "Use for a trip" and "Not passable now"
+  are not shown, and "Use for a trip" is refused if called; it can still be shown on the map and
+  renamed, and the recipient deletes it themselves;
+- expired: the copy is kept, marked **Link expired**, and still works on that device;
+- reporting is offered only while the link is on.
+Route-feature wording that said "this phone" now says "this device", so it reads right on the
+website too.
+
+Final checks on 27 Dec, before asking for approval (nothing committed, pushed or deployed):
+- browser run in Google Chrome 159 (headless; simulated GPS; local Worker): 68/68, all 22
+  screenshots, including the revoked copy kept and marked, viewable on the map, deleted by hand.
+  An earlier attempt stopped on a screenshot that Chrome never answered; the test harness now brings
+  the tab to the front and retries (harness only, not app code);
+- place search through the deployed Worker (real Geoapify): 20/20 for pickup and typed places, and
+  4 of 4 searches answered by the Worker (no Photon) with real suggestions;
+- the live web.app is still the 22 Dec version: `/route` and the route scripts give 404, and
+  "Connaught Place" still shows "Couldn't find the pickup place" and goes on to fares;
+- `npm test`: fairness 28/28, routes 17/17, app 13/13 files (test16 111/111), Worker search
+  108/108, Worker share links 63/63, all on the first run.
+Seen with real Geoapify, not changed yet: "14th Main Road, HSR Layout" lists 14th Main Roads in
+other areas first, and "Koramangala" shows the same "Bengaluru South City Corporation" entry three
+times.
+
+**#117 · 27 Dec** `[Web]` `[Fix]`: recorded and estimated travel times are labelled apart
+> The saved test route currently displays "You took 45 min", but this is a Valhalla estimate rather than an actual recorded journey. Please change the wording to "Estimated travel time: 45 min (test route)" wherever applicable. …
+
+Outcome: each stored trip time now says where it came from: recorded by you, recorded by the
+sender of a shared route (`by: 'sender'`), or an estimate (`estimated: true`). The two kinds are
+never mixed (`observedSec` is recorded trips only; `estimatedSec` estimates only; estimates
+never count towards "Travelled repeatedly"). Wording, in the app and on the website:
+- your recording: "You took 10 min" (unchanged);
+- a copy saved from someone's link: "Recorded travel time (by the sender): 10 min". Before this,
+  it said "You took", though the recipient never made that trip;
+- an estimate: "Estimated travel time: 45 min", with "(test route)" for test data; the list shows
+  "est. 45 min";
+- share page and preview: "recorded time" / "recorded by the sender" and "estimated time"
+  (were "observed" and "map estimate"); the share message says "Recorded travel time";
+- an estimated time is shared as an estimate, never as a recorded time;
+- "Suggest another way" names its basis: map estimate, your recorded trips, recorded by the
+  sender, or estimate.
+Found in the browser while checking this: the saved card's headline time fell back to a guess
+from the distance (24 min) once estimates stopped counting as recorded; it now uses the estimate
+(45 min). The local TEST DATA routes (scratchpad only) now store their Valhalla time as an estimate.
+Tests: route rules 18/18, test16 118/118 (new: the sender's time, the estimate in the list and
+card, the headline time), browser run in Chrome 70/70 (new: your own route says "You took", the
+kept copy keeps the sender's time), TEST DATA journeys 23/23; `npm test` all passed (fairness
+28/28, app 13/13 files, Worker search 108/108, Worker share links 63/63).
+
+**#118 · 27 Dec** `[Web]` `[Fix]`: test routes are labelled as test data, never as recordings
+> Yes, please fix the "Personally recorded" labelling on both test routes before the final commit. …
+
+Outcome: a route with `testData: true` (only test data carries it) now has its own status,
+"Test route (not recorded)", and the list says "Added <date>" instead of "recorded <date>".
+Genuine GPS recordings keep "Personally recorded" (or "Travelled repeatedly") and their recording
+date; copies saved from a link keep "Shared with you". Test routes can't be shared: there is no
+Share button, and the share code refuses them, because a link would show them as somebody's
+recording and the Worker accepts only real statuses. The estimate wording from #117 is unchanged.
+Tests: route rules 19/19 (new: test vs recorded vs shared status, only `testData === true` counts,
+no other label says "test", test routes not shared); test16 125/125 (new: the labels in the list
+and on the card, no Share button, sharing refused, the GPS recording and the shared copy never
+show the test labels). The browser checks include the same checks for both TEST DATA journeys and
+for the genuine recording.

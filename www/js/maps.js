@@ -306,7 +306,8 @@
   function addRecent(it){
     const same = p => norm(p.main) === norm(it.main) && Math.abs(p.lat - it.lat) < 1e-4 && Math.abs(p.lng - it.lng) < 1e-4;
     const list = recentPlaces().filter(p => !same(p));
-    list.unshift({ main: it.main, sub: it.sub || '', lat: it.lat, lng: it.lng, state: it.state || stateName(), provider: it.provider || null });
+    // a saved place's "Saved place" line is a list description, not part of its address
+    list.unshift({ main: it.main, sub: it.provider === 'saved' ? '' : (it.sub || ''), lat: it.lat, lng: it.lng, state: it.state || stateName(), provider: it.provider || null });
     writeStore(RECENT_KEY, list.slice(0, RECENT_MAX));
   }
 
@@ -521,7 +522,7 @@
   }
 
   function pickSuggestion(inputId, it){
-    const label = it.src === 'saved' ? it.main : labelOf(it);
+    const label = it.src === 'saved' || it.provider === 'saved' ? it.main : labelOf(it);
     setPoint(inputId, { lat: it.lat, lng: it.lng }, label);   // the place's own coordinates
     S[inputId].picked = label;
     S[inputId].provider = it.provider || null;
@@ -578,7 +579,7 @@
   }
   function noResults(q){
     const st = stateName();
-    return 'No places found for "' + q + '"' + (st ? ' in ' + st : '') + '. Check the spelling, or tap the map.';
+    return 'No places found for "' + q + '"' + (st ? ' in ' + st + '. Check the spelling, change the state above if the place is elsewhere, or tap the map.' : '. Check the spelling, or tap the map.');
   }
 
   // Street address for a tapped / dragged / GPS point: Photon, else Nominatim (one lookup per
