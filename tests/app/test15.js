@@ -183,6 +183,8 @@ function loadApp(){
 
   const hosting = JSON.parse(read('../firebase.json')).hosting.ignore;
   check('review page and its script are excluded from the website', hosting.includes('_*.html') && hosting.includes('js/review-demo.js'));
+  const gradle = read('../android/app/build.gradle');
+  check('review page and its script are excluded from the Android APK', /ignoreAssetsPattern = '[^']*!_review-demo\.html[^']*!review-demo\.js/.test(gradle));
 
   const failed = results.filter(r => !r.ok);
   console.log(`\n${results.length - failed.length}/${results.length} passed (demo data; mocked map)`);
