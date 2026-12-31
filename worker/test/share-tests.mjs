@@ -200,6 +200,10 @@ async function main(){
     for (let i = 0; i < 4; i++) made.push((await call('POST', '/v1/routes', { body: route(), ip: ipL })).status);
     check('4th new link from one network in a day → 429 (limit 3 here)', made.join() === '201,201,201,429', made);
     let lastStatus = 0;
+    // Views are counted per clock minute. If fewer than 15 s of this minute are left, wait for the
+    // next one, so all 26 views land in the same minute and the result doesn't depend on timing.
+    const msLeft = 60000 - (Date.now() % 60000);
+    if (msLeft < 15000) await sleep(msLeft + 250);
     for (let i = 0; i < 26; i++) lastStatus = (await call('GET', '/v1/routes/' + c2.body.id, { ip: '198.51.100.40' })).status;
     check('26th view in a minute from one network → 429 (limit 25 here)', lastStatus === 429, lastStatus);
     const many = [];
