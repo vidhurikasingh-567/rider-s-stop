@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Used by the SplashScreen plugin on Android 8-11 (12+ uses the theme in styles.xml). -->
+<!-- Used by the SplashScreen plugin on Android 8-11 (12+ uses the theme in styles.xml):
+     the round Rider's Stop logo on the app's paper colour (dark in dark mode). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/app_paper" />
     <item
         android:width="144dp"
         android:height="144dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_launcher_pin" />
+        android:drawable="@mipmap/ic_launcher_round" />
 </layer-list>

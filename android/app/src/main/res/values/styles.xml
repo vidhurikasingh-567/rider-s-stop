@@ -17,10 +17,12 @@
     </style>
 
 
-    <!-- Launch screen: Rider's Stop pin on the app's paper colour (dark in dark mode). -->
+    <!-- Launch screen: the Rider's Stop logo in a dark circle (#0E0E0D) on the app's paper colour
+         (dark in dark mode). -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/app_paper</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_pin</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
 </resources>

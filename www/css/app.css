@@ -70,7 +70,9 @@ svg.icon{ width:1em; height:1em; display:inline-block; vertical-align:-.15em; fl
 
 /* ---------- brand ---------- */
 .brand-mark{ display:flex; align-items:center; gap:10px; }
-.pin-icon{ width:22px; height:30px; flex:none; }
+/* Logo image: 192 px PNG with transparent rounded corners, shown at 54 px (sign-in) and 36 px (top bar).
+   alt="" because the wordmark next to it already says "Rider's Stop". */
+.brand-logo{ display:block; width:54px; height:54px; flex:none; }
 .wordmark{ font-family:'Fredoka', sans-serif; font-weight:700; font-size:26px; line-height:1; white-space:nowrap; }
 .wordmark .w-dark{ color:var(--ink); }
 .wordmark .w-pink{ color:var(--accent); }
@@ -132,7 +134,7 @@ svg.icon{ width:1em; height:1em; display:inline-block; vertical-align:-.15em; fl
   display:flex; align-items:center; gap:8px; padding:7px 14px 7px 10px; border-radius:999px;
   background:var(--paper-raised); box-shadow:var(--shadow);
 }
-.appbar-brand .pin-icon{ width:17px; height:23px; }
+.appbar-brand .brand-logo{ width:36px; height:36px; }
 .appbar-brand .wordmark{ font-size:19px; }
 .avatar-btn{
   width:42px; height:42px; border-radius:50%; border:2px solid var(--paper-raised); cursor:pointer;
