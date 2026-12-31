@@ -27,6 +27,7 @@ const offline = [
   ['test15.js', 'driver ratings, fair fares, complaints, review page (demo)'],
   ['test16.js', 'route recording, saved routes, another way, share links (local Worker)'],
   ['test18.js', 'demo saved routes, Saved Routes list, compact route cards, map/panel balance (local Worker)'],
+  ['test19.js', 'safety wording: every safety tool says demo, nothing claims a message is sent'],
 ];
 const liveTests = [
   ['test13.js', 'LIVE: real Worker cache, Valhalla and Photon (optional)',

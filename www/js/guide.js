@@ -41,16 +41,16 @@
       { sel:'#sim-btn', title:'Try it', text:'In this demo, tap here to run the checks.' },
     ],
     ride: [
-      { sel:'#safety-fab', title:'Safety toolkit', text:'Always one tap away during the ride: silent SOS, check-in alerts and companion match.' },
-      { sel:'.stepper-wrap', title:'Checkpoints', text:'Tap a checkpoint to see it on the map; the car moves there. Check in tells your emergency contacts.' },
+      { sel:'#safety-fab', title:'Safety toolkit', text:'Always one tap away during the ride: silent SOS, check-in alerts and companion match. A demo: no alert is sent. In an emergency call 112.' },
+      { sel:'.stepper-wrap', title:'Checkpoints', text:'Tap a checkpoint to see it on the map; the car moves there. Check-in alerts are a demo: no alert is sent to your contacts.' },
       { sel:'#cp-explain', title:'What the amounts mean', text:'Each amount is what you pay if the ride ends there. If the captain stops or the vehicle breaks down, you pay only up to the last checkpoint reached.' },
       { sel:'#road-tags', title:'How’s this road?', text:'Tag what you see as you ride. It helps the next rider pick a route.' },
       { sel:'#end-early-btn', title:'The ride ends by itself', text:'When you reach your drop, the ride completes on its own. Ride ended early? Tap here: if it was your choice you pay the full fare; if the captain stopped or the vehicle broke down, only up to the last checkpoint.' },
     ],
     safety: [
-      { sel:'#sos-btn', title:'Silent SOS', text:'Sends a silent text or video alert. Location is shared only when you press it.' },
-      { sel:'#checkin-toggle', title:'Check-in alerts', text:'The contacts you added are told at each checkpoint. Change them from your account.' },
-      { sel:'#companion-toggle', title:'Companion match', text:'Ride along with verified riders going your way.' },
+      { sel:'#sos-btn', title:'Silent SOS', text:'Demo – no alert is sent and no location is shared. In an emergency call 112.' },
+      { sel:'#checkin-toggle', title:'Check-in alerts', text:'Demo – no alert is sent to your contacts at checkpoints. Change them from your account.' },
+      { sel:'#companion-toggle', title:'Companion match', text:'Demo – shows sample riders going your way. Nobody real is matched.' },
     ],
     rate: [
       { sel:'#star-input', title:'Rate the ride', text:'Your rating helps rank drivers for the next rider.' },

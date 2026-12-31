@@ -103,8 +103,8 @@
 
     <!-- step 3 (first sign-in on this phone): safety setup -->
     <div id="login-step-3" class="login-setup" hidden>
-      <h2>Who should we alert on your rides?</h2>
-      <p class="sub">They get a message at each checkpoint, and when you press Silent SOS. Saved on this phone only.</p>
+      <h2>Add your emergency contacts</h2>
+      <p class="sub">Demo – no alert is sent. The safety tools only show how contacts could be kept informed; nobody is messaged. Saved on this phone only. In an emergency call 112.</p>
       <div class="login-field" id="setup-gender-field" hidden>
         <label>You are</label>
         <div class="seg gender-seg" role="group" aria-label="You are">
@@ -264,7 +264,7 @@
     <div class="chip-row women-row" id="women-row">
       <label class="chip-toggle women-chip">
         <input type="checkbox" id="women-toggle" onchange="setWomenOnly(this.checked)">
-        <svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg>Women drivers
+        <svg class="icon" viewBox="0 0 24 24"><use href="#i-woman"/></svg>Women drivers (demo)
       </label>
     </div>
     <div class="explain women-hint" id="women-hint" hidden></div>
@@ -417,7 +417,7 @@
     </div>
     <div class="explain" id="safety-explain">
       <svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg>
-      <div><p>The red <strong>Safety</strong> button on the map is always one tap away during the ride: silent SOS, check-in alerts and companion match.</p></div>
+      <div><p>The red <strong>Safety</strong> button on the map is always one tap away during the ride: silent SOS, check-in alerts and companion match. These tools are a demo: no alert is sent. In an emergency call 112.</p></div>
     </div>
 
     <div class="road-tags" id="road-tags">
@@ -529,16 +529,16 @@
     <div class="toolkit-row sos-row">
       <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-alert"/></svg></div>
       <div class="body">
-        <h4>Silent SOS</h4>
+        <h4>Silent SOS (demo)</h4>
         <div class="sos-modes">
           <button type="button" class="mode-btn active" id="mode-text" onclick="setSosMode('text')">Text</button>
           <button type="button" class="mode-btn" id="mode-video" onclick="setSosMode('video')">Video</button>
         </div>
         <button class="sos-btn" id="sos-btn" type="button">
-          <span class="dot"></span><span id="sos-label">Send silent text alert</span>
+          <span class="dot"></span><span id="sos-label">Try silent text alert (demo)</span>
         </button>
-        <div class="sos-sub" id="sos-sub">Goes to control room → police / women's helpline. Location shared only on press.</div>
-        <p class="tk-why">✦ Use it if anything feels wrong. It sends your live location without making a sound, so nobody nearby knows.</p>
+        <div class="sos-sub" id="sos-sub">Demo – no alert is sent. In an emergency call 112.</div>
+        <p class="tk-why">✦ Shows how a silent SOS could work without making a sound. In this demo nothing is sent and no location is shared. If anything feels wrong, call 112.</p>
       </div>
     </div>
 
@@ -546,11 +546,11 @@
       <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-contact"/></svg></div>
       <div class="body">
         <div class="row-top">
-          <h4>Alert contacts at check-ins</h4>
+          <h4>Check-in alerts (demo)</h4>
           <label class="switch"><input type="checkbox" id="checkin-toggle" checked><span class="track"></span></label>
         </div>
         <div class="contact-chips" id="checkin-chips"></div>
-        <p class="tk-why">✦ Each time you check in at a checkpoint, they get a message with where you are, so someone always knows your ride is on track.</p>
+        <p class="tk-why">✦ Demo – no alert is sent when you check in. It shows how your contacts could follow your ride from checkpoint to checkpoint.</p>
       </div>
     </div>
 
@@ -558,11 +558,11 @@
       <div class="ic"><svg class="icon" viewBox="0 0 24 24"><use href="#i-users"/></svg></div>
       <div class="body">
         <div class="row-top">
-          <h4>Companion match</h4>
+          <h4>Companion match (demo)</h4>
           <label class="switch"><input type="checkbox" id="companion-toggle"><span class="track"></span></label>
         </div>
-        <p id="companion-text">Ride with verified riders going your way</p>
-        <p class="tk-why">✦ Turn it on to be matched with verified riders heading the same way, so you're not riding alone late at night.</p>
+        <p id="companion-text">Demo – shows sample riders going your way. Nobody real is matched.</p>
+        <p class="tk-why">✦ Shows how riding with others heading the same way could work late at night. In this demo no real riders are matched or contacted.</p>
       </div>
     </div>
   </div>
@@ -688,7 +688,8 @@
   </div>
 
   <div class="drawer-group">
-    <div class="drawer-label">Emergency contacts</div>
+    <div class="drawer-label">Emergency contacts (demo)</div>
+    <div class="login-hint">Demo – nobody is messaged. Saved on this phone only. In an emergency call 112.</div>
     <div class="contacts-editor" id="drawer-contacts"></div>
     <div class="login-hint" id="drawer-contacts-error" style="display:none; color:var(--warn)"></div>
     <button type="button" class="drawer-link" onclick="saveDrawerContacts()"><svg class="icon" viewBox="0 0 24 24"><use href="#i-contact"/></svg>Save contacts</button>

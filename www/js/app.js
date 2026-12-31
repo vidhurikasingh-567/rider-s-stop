@@ -326,8 +326,8 @@
     const suggest = riderGender() === 'woman' && !womenOnly;
     hint.hidden = !(suggest || womenOnly);
     hint.textContent = womenOnly
-      ? '✦ Women drivers drive Bike, E-rickshaw, Auto and Cab Mini. Pickup can take about ' + WOMEN_EXTRA_WAIT + ' min longer.'
-      : '✦ Prefer a woman driver? Turn on Women drivers above. It\'s your choice.';
+      ? '✦ Demo drivers: women drivers drive Bike, E-rickshaw, Auto and Cab Mini. Pickup can take about ' + WOMEN_EXTRA_WAIT + ' min longer.'
+      : '✦ Prefer a woman driver? Turn on Women drivers above (demo drivers). It\'s your choice.';
   }
 
   // Women drivers are only on these ride types (demo fleet).
@@ -763,15 +763,16 @@
     document.getElementById('checkin-chips').innerHTML = has
       ? profile.contacts.map(c => `<span class="chip">${escapeHtml(c.name)}</span>`).join('')
       : '<button type="button" class="chip add" onclick="closeSafety(); openAccount()">+ Add an emergency contact</button>';
-    document.getElementById('sos-sub').textContent = (has ? 'Goes to ' + contactNames() + ' and the control room' : 'Goes to the control room')
-      + ' → police / women\'s helpline. Location shared only on press.';
+    // simulated: nothing is sent anywhere, so the text must never say it is
+    document.getElementById('sos-sub').textContent = 'Demo – no alert is sent'
+      + (has ? ' (not to ' + contactNames() + ' or anyone else)' : '') + '. In an emergency call 112.';
     const on = document.getElementById('checkin-toggle').checked;
     // women riders: check-in alerts stand out in the toolkit (nothing is switched on or off for them)
     document.getElementById('checkin-toggle').closest('.toolkit-row').classList.toggle('highlight', riderGender() === 'woman');
     document.getElementById('cp-explain-alerts').textContent = !has
-      ? 'Add an emergency contact from your account to get check-in alerts.'
-      : on ? 'When you check in, ' + contactNames() + (profile.contacts.length > 1 ? ' get' : ' gets') + ' a message with where you are.'
-           : 'Check-in alerts are off. Turn them on in the Safety toolkit.';
+      ? 'Check-in alerts are a demo: no alert is sent. Add an emergency contact from your account to try them.'
+      : on ? 'Check-in alerts are a demo: no alert is sent to ' + contactNames() + ' when you check in. In an emergency call 112.'
+           : 'Check-in alerts (demo) are off. Turn them on in the Safety toolkit.';
     renderStepper();
   }
 
@@ -1284,7 +1285,7 @@
     document.getElementById('mode-text').classList.toggle('active', mode === 'text');
     document.getElementById('mode-video').classList.toggle('active', mode === 'video');
     if (!sosBtn.classList.contains('armed')){
-      document.getElementById('sos-label').textContent = mode === 'text' ? 'Send silent text alert' : 'Start silent video note';
+      document.getElementById('sos-label').textContent = mode === 'text' ? 'Try silent text alert (demo)' : 'Try silent video note (demo)';
     }
   }
 
@@ -1482,7 +1483,7 @@
 
     const hereIdx = Math.max(0, legs.findIndex(l => l.id === rideAt));
     const notifyOn = document.getElementById('checkin-toggle') ? document.getElementById('checkin-toggle').checked : true;
-    const told = (notifyOn && profile.contacts.length) ? contactNames(2) + ' told' : '';
+    const told = (notifyOn && profile.contacts.length) ? 'Demo – no alert to ' + contactNames(2) : '';
     const ifEnds = amt => `<div class="fare"><span class="fare-lbl">If the ride ends here</span>₹${amt}</div>`;
     document.getElementById('stepper').innerHTML = legs.map((l, i) => {
       let stateClass = 'pending';
@@ -2101,17 +2102,17 @@
 
   document.getElementById('companion-toggle').addEventListener('change', e => {
     document.getElementById('companion-text').textContent = e.target.checked
-      ? '2 riders matched · 9:30–10:00 PM'
-      : 'Ride with verified riders going your way';
+      ? 'Demo – 2 sample riders · 9:30–10:00 PM. Not real people; nobody is contacted.'
+      : 'Demo – shows sample riders going your way. Nobody real is matched.';
   });
 
   const sosBtn = document.getElementById('sos-btn');
   sosBtn.addEventListener('click', () => {
     const armed = sosBtn.classList.toggle('armed');
     if (armed){
-      document.getElementById('sos-label').textContent = sosMode === 'text' ? 'Silent text alert sent' : 'Silent video note recording';
+      document.getElementById('sos-label').textContent = sosMode === 'text' ? 'Demo – no alert was sent' : 'Demo – nothing is recorded or sent';
     } else {
-      document.getElementById('sos-label').textContent = sosMode === 'text' ? 'Send silent text alert' : 'Start silent video note';
+      document.getElementById('sos-label').textContent = sosMode === 'text' ? 'Try silent text alert (demo)' : 'Try silent video note (demo)';
     }
   });
 
